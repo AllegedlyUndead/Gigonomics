@@ -1,8 +1,8 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>Gigonomics</Name>
-  <Repository>AllegedlyUndead/gigonomics:latest</Repository>
-  <Registry>https://hub.docker.com/r/AllegedlyUndead/gigonomics</Registry>
+  <Repository>crypticowlz/gigonomics:latest</Repository>
+  <Registry>https://hub.docker.com/r/crypticowlz/gigonomics</Registry>
   <Network>bridge</Network>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
