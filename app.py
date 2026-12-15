@@ -15,6 +15,7 @@ import time
 import uuid
 from urllib.parse import urlsplit
 from datetime import date, datetime, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from email.message import EmailMessage
 
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request, session,
@@ -707,6 +708,11 @@ def enabled_platforms():
     return out or ["flex"]
 
 
+def cents(a, b, divide=1):
+    exact = Decimal(str(a)) * Decimal(str(b)) / divide
+    return float(exact.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+
+
 def to_float(v):
     v = (str(v) if v is not None else "").replace(",", "").replace("$", "").strip()
     return float(v) if v else None
@@ -781,7 +787,7 @@ def trip_rows(where, params):
     out = []
     for r in rows:
         rate, exact = rate_for(rates, int(r["trip_date"][:4]), r["category"])
-        out.append({**dict(r), "rate": rate, "rate_exact": exact, "amount": round(r["miles"] * rate, 2)})
+        out.append({**dict(r), "rate": rate, "rate_exact": exact, "amount": cents(r["miles"], rate)})
     return out
 
 
@@ -859,7 +865,7 @@ def pct_rows(table, date_col, year):
                             (uid(), str(year))).fetchall()
     out = []
     for r in rows:
-        ded = round(r["amount"] * r["business_pct"] / 100, 2)
+        ded = cents(r["amount"], r["business_pct"], 100)
         out.append({**dict(r), "deduction": ded, "personal": round(r["amount"] - ded, 2)})
     return out
 
@@ -1662,6 +1668,11 @@ def total_row(ws, n_rows, sum_cols, money_cols):
             ws[f"{c}{t}"].number_format = MONEY_FMT
 
 
+def trip_type(r):
+    kind = "Block miles" if r["block_id"] else "Other miles"
+    return kind if r["category"] == "business" else f"{kind} ({r['category']})"
+
+
 def as_date(iso):
     return datetime.strptime(iso, "%Y-%m-%d").date()
 
@@ -1678,12 +1689,12 @@ def export(year, fmt):
     wb = Workbook()
     wb.remove(wb.active)
     rows = load_rows(year)
-    summary, total = summarize(rows)
-    ws = new_sheet(wb, f"Mileage {year}", ["Date", "Description", "Category", "Start Odometer", "End Odometer", "Miles",
+    total = summarize(rows)[1]
+    ws = new_sheet(wb, f"Mileage {year}", ["Date", "Description", "Type", "Start Odometer", "End Odometer", "Miles",
                                            "IRS Rate ($/mi)", "Deduction ($)"], (12, 40, 12, 15, 15, 10, 15, 15))
     for i, r in enumerate(rows, start=2):
-        ws.append([as_date(r["trip_date"]), r["description"], r["category"], r["start_odo"], r["end_odo"], r["miles"],
-                   r["rate"], f"=F{i}*G{i}"])
+        ws.append([as_date(r["trip_date"]), r["description"], trip_type(r), r["start_odo"], r["end_odo"], r["miles"],
+                   r["rate"], f"=ROUND(F{i}*G{i},2)"])
         keep_text(ws, i, "B")
         ws[f"A{i}"].number_format = "yyyy-mm-dd"
         ws[f"G{i}"].number_format = "$0.000"
@@ -1727,14 +1738,46 @@ def export(year, fmt):
             ws[f"{c}{i}"].number_format = MONEY_FMT
     total_row(ws, len(erows), "DF", "DF")
 
+    ws = new_sheet(wb, f"All deductions {year}", ["Date", "Type", "Description", "Miles", "IRS Rate ($/mi)", "Cost ($)",
+                                                   "Business Use %", "Deductible ($)", "Receipt", "Notes"],
+                   (12, 22, 36, 9, 15, 11, 15, 15, 9, 36))
+    ledger = deduction_data(year)[3]
+    for i, e in enumerate(ledger, start=2):
+        r = e["row"]
+        if e["kind"] == "mileage":
+            ws.append([as_date(r["trip_date"]), trip_type(r), r["description"],
+                       r["miles"], r["rate"], None, None, f"=ROUND(D{i}*E{i},2)", "", ""])
+        elif e["kind"] == "expense":
+            ws.append([as_date(r["exp_date"]), r["category_name"], r["item"], None, None, r["amount"],
+                       r["business_pct"] / 100, f"=ROUND(F{i}*G{i},2)", "yes" if r["receipt"] else "", r["notes"]])
+        else:
+            ws.append([r["bill_month"], "Phone bill", r["provider"], None, None, r["amount"],
+                       r["business_pct"] / 100, f"=ROUND(F{i}*G{i},2)", "", r["notes"]])
+        keep_text(ws, i, "CJ")
+        if e["kind"] != "phone":
+            ws[f"A{i}"].number_format = "yyyy-mm-dd"
+        ws[f"E{i}"].number_format = "$0.000"
+        ws[f"G{i}"].number_format = "0%"
+        for c in "FH":
+            ws[f"{c}{i}"].number_format = MONEY_FMT
+    total_row(ws, len(ledger), "DFH", "FH")
+    wb.move_sheet(ws, offset=-len(wb.sheetnames) + 1)
+
     ptot, etot = phone_totals(prows), expense_totals(erows)
-    s = wb.create_sheet("Summary")
-    s.append(["Mileage category", "Trips", "Miles", "Deduction ($)"])
+    s = wb.create_sheet("Summary", 1)
+    s.append(["Mileage", "Trips", "Miles", "Deduction ($)"])
     for cell in s[1]:
         cell.font = Font(bold=True)
-    for c in CATEGORIES:
-        s.append([c, summary[c]["trips"], summary[c]["miles"], round(summary[c]["amount"], 2)])
-    s.append(["Mileage total", total["trips"], total["miles"], total["amount"]])
+    groups = {}
+    for r in rows:
+        g = groups.setdefault(trip_type(r), [0, 0.0, 0.0])
+        g[0] += 1
+        g[1] += r["miles"]
+        g[2] += r["amount"]
+    for name in sorted(groups, key=lambda n: (not n.startswith("Block"), n)):
+        n, miles, amount = groups[name]
+        s.append([name, n, round(miles, 1), round(amount, 2)])
+    s.append(["Mileage total", total["trips"], round(total["miles"], 1), total["amount"]])
     s.append([])
     s.append(["Phone (business portion)", ptot["months"], None, ptot["deduction"]])
     for k, name in EXPENSE_TYPES.items():
@@ -1754,6 +1797,7 @@ def export(year, fmt):
     for col, width in zip("ABCD", (28, 8, 12, 15)):
         s.column_dimensions[col].width = width
 
+    wb.active = 0
     out = io.BytesIO()
     wb.save(out)
     out.seek(0)

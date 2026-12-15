@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Phone Bill - Mileage Tracker{% endblock %}
+{% block content %}
+
+<form class="card entry" method="post" action="{{ url_for('phone_add') }}" autocomplete="off">
+  <div><label>Bill month</label><input type="month" name="bill_month" value="{{ this_month }}" required></div>
+  <div><label>Provider</label><input type="text" name="provider" value="{{ default_provider }}" placeholder="e.g. Verizon" style="width:150px"></div>
+  <div><label>Total bill ($)</label><input type="number" name="amount" step="0.01" min="0" placeholder="0.00" autofocus required></div>
+  <div><label>Business use %</label><input type="number" name="business_pct" step="1" min="0" max="100" value="{{ default_pct }}" required style="width:90px"></div>
+  <div class="f-desc"><label>Notes (how you worked out the %)</label><input type="text" name="notes" placeholder="e.g. 38 of 70 calls were business"></div>
+  <label class="chk"><input type="checkbox" name="repeat" value="1"> Same bill for every month through December</label>
+  <div><button type="submit">Add bill</button></div>
+</form>
+
+<details class="card calc" id="calc" open>
+  <summary><strong>Business-use % calculator</strong> <span class="muted">&mdash; work hours on the phone &divide; total phone hours</span></summary>
+  <div class="entry" style="margin-top:12px">
+    <div><label>Block hours per week</label><input type="number" id="c_hours" step="0.5" min="0" value="7.5"></div>
+    <div><label>Weeks per month</label><input type="number" id="c_weeks" step="0.5" min="1" value="4" style="width:80px"></div>
+    <div><label>Screen time (from Screen Time / Digital Wellbeing)</label>
+      <span style="display:flex;gap:6px">
+        <input type="number" id="c_screen" step="0.1" min="0" placeholder="e.g. 3.5">
+        <select id="c_unit"><option value="day">hrs per day</option><option value="week">hrs per week</option></select>
+      </span>
+    </div>
+    <div class="calc-out">
+      <div class="muted" style="font-size:12px" id="c_detail">Enter your screen time</div>
+      <div class="calc-pct" id="c_pct">&mdash;</div>
+    </div>
+    <div><button type="button" id="c_use" disabled>Use this %</button></div>
+  </div>
+  <p class="muted" style="font-size:12px;margin:8px 0 0">Screen time already includes the time you spend in the delivery app, so block hours are counted inside the total. The result is rounded down to a whole percent. "Use this %" fills in the Business use % and Notes boxes above; then enter the bill and click Add bill.</p>
+</details>
+
+<div class="note">
+  For a self-employed person, the business share of the phone bill can be deducted as an expense on Schedule C.
+  Deductible = Bill &times; Business use %. Keep a note of how you worked out the percentage (for example a sample month of calls/data), because the IRS can ask you to back it up.
+  Employees on a W-2 generally can't deduct unreimbursed phone costs.
+</div>
+
+<div class="toolbar">
+  <form method="get" style="display:flex;gap:8px;align-items:center">
+    <label style="margin:0">Tax year</label>
+    <select name="year" onchange="this.form.submit()">
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y==year }}>{{ y }}</option>{% endfor %}
+    </select>
+  </form>
+  <div>
+    <a class="btn secondary" href="{{ url_for('phone_export_csv', year=year) }}">Export CSV</a>
+    <a class="btn" href="{{ url_for('export', year=year, fmt='xlsx') }}" title="One workbook: mileage, phone and summary sheets">Export Excel</a>
+  </div>
+</div>
+
+<div class="summary">
+  <div class="tile"><div class="k">Total billed</div><div class="v">${{ '{:,.2f}'.format(totals.billed) }}</div>
+    <div class="s">{{ totals.months }} bill{{ 's' if totals.months != 1 }}</div></div>
+  <div class="tile"><div class="k">Average business use</div><div class="v">{{ totals.avg_pct }}%</div>
+    <div class="s">weighted by bill amount</div></div>
+  <div class="tile total"><div class="k">{{ year }} phone deduction</div><div class="v">${{ '{:,.2f}'.format(totals.deduction) }}</div>
+    <div class="s">personal portion: ${{ '{:,.2f}'.format(totals.billed - totals.deduction) }}</div></div>
+  <div class="tile grand"><div class="k">Mileage + phone</div><div class="v">${{ '{:,.2f}'.format(totals.deduction + mileage_total) }}</div>
+    <div class="s">mileage: ${{ '{:,.2f}'.format(mileage_total) }} &middot; <a href="{{ url_for('mileage', year=year) }}">view</a></div></div>
+</div>
+
+<div class="sheet-wrap">
+<table class="sheet">
+  <thead>
+    <tr class="letters"><th class="rownum"></th>{% for l in 'ABCDEFGH' %}<th>{{ l }}</th>{% endfor %}<th></th></tr>
+    <tr class="names">
+      <th class="rownum" style="background:var(--head);color:#666">1</th>
+      <th>Month</th><th>Provider</th><th>Total Bill</th><th>Business %</th>
+      <th>Deductible</th><th>Personal</th><th>Running Total</th><th>Notes</th><th></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr data-update-url="{{ url_for('phone_update', bill_id=r.id) }}">
+      <td class="rownum">{{ loop.index + 1 }}</td>
+      <td contenteditable="true" data-field="bill_month">{{ r.bill_month }}</td>
+      <td contenteditable="true" data-field="provider">{{ r.provider }}</td>
+      <td class="num" contenteditable="true" data-field="amount">{{ '{:,.2f}'.format(r.amount) }}</td>
+      <td class="num" contenteditable="true" data-field="business_pct">{{ '%g'|format(r.business_pct) }}%</td>
+      <td class="num">${{ '{:,.2f}'.format(r.deduction) }}</td>
+      <td class="num muted">${{ '{:,.2f}'.format(r.personal) }}</td>
+      <td class="num muted">${{ '{:,.2f}'.format(r.running) }}</td>
+      <td contenteditable="true" data-field="notes" style="white-space:normal;min-width:200px">{{ r.notes }}</td>
+      <td><form method="post" action="{{ url_for('phone_delete', bill_id=r.id, year=year) }}" onsubmit="return confirm('Delete this bill?')"><button class="del" title="Delete">&times;</button></form></td>
+    </tr>
+  {% else %}
+    <tr><td class="rownum">2</td><td colspan="9" class="muted" style="text-align:center;padding:24px">No phone bills logged for {{ year }} yet &mdash; add one above.</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if rows %}
+  <tfoot>
+    <tr><td class="rownum">{{ rows|length + 2 }}</td><td>TOTAL</td><td></td>
+      <td class="num">${{ '{:,.2f}'.format(totals.billed) }}</td>
+      <td class="num">{{ totals.avg_pct }}%</td>
+      <td class="num">${{ '{:,.2f}'.format(totals.deduction) }}</td>
+      <td class="num">${{ '{:,.2f}'.format(totals.billed - totals.deduction) }}</td><td></td><td></td><td></td></tr>
+  </tfoot>
+  {% endif %}
+</table>
+</div>
+<p class="muted" style="font-size:12px">Click any white cell to edit it, then press Enter or click away to save. The business % and provider you enter are remembered for next time.</p>
+
+<style>
+  .calc summary { cursor:pointer; }
+  .calc-out { min-width:200px; }
+  .calc-pct { font-size:26px; font-weight:700; color:var(--green); line-height:1.1; }
+  .calc-pct.bad { color:#b33; font-size:14px; font-weight:600; }
+</style>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const ids = ['c_hours', 'c_weeks', 'c_screen', 'c_unit'];
+  let result = null;
+
+  // remember the calculator inputs in this browser
+  try { const saved = JSON.parse(localStorage.getItem('phoneCalc') || '{}');
+        ids.forEach(id => { if (saved[id] !== undefined) $(id).value = saved[id]; }); } catch (e) {}
+
+  function calc() {
+    try { localStorage.setItem('phoneCalc', JSON.stringify(Object.fromEntries(ids.map(id => [id, $(id).value])))); } catch (e) {}
+    const hrs = parseFloat($('c_hours').value), weeks = parseFloat($('c_weeks').value), screen = parseFloat($('c_screen').value);
+    const out = $('c_pct'), detail = $('c_detail');
+    result = null; $('c_use').disabled = true; out.classList.remove('bad');
+    if (!(hrs >= 0) || !(weeks > 0) || !(screen > 0)) { out.innerHTML = '&mdash;'; detail.textContent = 'Enter your screen time'; return; }
+
+    const workMonth = hrs * weeks;
+    const phoneMonth = $('c_unit').value === 'day' ? screen * 7 * weeks : screen * weeks;
+    if (workMonth > phoneMonth) {
+      out.textContent = 'Block hours are more than total screen time - check the numbers';
+      out.classList.add('bad'); detail.textContent = ''; return;
+    }
+    const pct = Math.floor(workMonth / phoneMonth * 100);
+    const f = n => (Math.round(n * 10) / 10).toString();
+    out.textContent = pct + '%';
+    detail.textContent = f(workMonth) + ' work hrs ÷ ' + f(phoneMonth) + ' phone hrs per month';
+    result = { pct, note: 'Block ' + f(hrs) + ' hrs/wk x ' + f(weeks) + ' wks = ' + f(workMonth) + ' hrs / screen time ' +
+                          f(phoneMonth) + ' hrs per month = ' + pct + '%' };
+    $('c_use').disabled = false;
+  }
+  ids.forEach(id => $(id).addEventListener('input', calc));
+  $('c_use').addEventListener('click', () => {
+    if (!result) return;
+    const form = document.querySelector('form.entry[action$="/phone/add"]');
+    form.business_pct.value = result.pct;
+    form.notes.value = result.note;
+    form.amount.focus();
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  calc();
+})();
+</script>
+{% endblock %}

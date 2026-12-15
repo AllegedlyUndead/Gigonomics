@@ -54,7 +54,7 @@
   </form>
   <div style="display:flex;gap:8px">
     <a class="btn secondary" href="{{ url_for('export', year=year, fmt='csv') }}" title="Every deduction in one CSV file">Export CSV</a>
-    <a class="btn" href="{{ url_for('export', year=year, fmt='xlsx') }}" title="One workbook: mileage, blocks, phone, expenses and summary sheets">Export Excel</a>
+    <a class="btn" href="{{ url_for('export', year=year, fmt='xlsx') }}" title="One workbook: all deductions, summary, mileage, blocks, phone and expenses">Export Excel</a>
   </div>
 </div>
 

@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block content %}
+<form class="card entry" method="post" action="{{ url_for('add_trip') }}" autocomplete="off">
+  <div><label>Date</label><input type="date" name="trip_date" value="{{ today }}" required></div>
+  <div class="f-desc"><label>Description / purpose</label><input type="text" name="description" placeholder="e.g. Client meeting - Acme Corp" autofocus></div>
+  <div><label>Category</label>
+    <select name="category">{% for c in categories %}<option value="{{ c }}">{{ c|capitalize }}</option>{% endfor %}</select>
+  </div>
+  <div><label>Miles</label><input type="number" name="miles" step="0.1" min="0" placeholder="0.0"></div>
+  <div class="or">or</div>
+  <div><label>Start odometer</label><input type="number" name="start_odo" step="0.1" min="0"></div>
+  <div><label>End odometer</label><input type="number" name="end_odo" step="0.1" min="0"></div>
+  <div><button type="submit">Add trip</button></div>
+</form>
+
+<div class="toolbar">
+  <form method="get" style="display:flex;gap:8px;align-items:center">
+    <label style="margin:0">Tax year</label>
+    <select name="year" onchange="this.form.submit()">
+      {% for y in years %}<option value="{{ y }}" {{ 'selected' if y==year }}>{{ y }}</option>{% endfor %}
+    </select>
+    <span class="muted">Business rate: ${{ '%.3f'|format(year_rates['business']) }}/mi</span>
+    {% if not rates_exact %}<span class="warn">&#9888; No {{ year }} rates set &mdash; using last year's. <a href="{{ url_for('settings_page') }}">Add them</a></span>{% endif %}
+  </form>
+  <div>
+    <a class="btn secondary" href="{{ url_for('export', year=year, fmt='csv') }}">Export CSV</a>
+    <a class="btn" href="{{ url_for('export', year=year, fmt='xlsx') }}" title="One workbook: mileage, phone and summary sheets">Export Excel</a>
+  </div>
+</div>
+
+<div class="summary">
+  {% for c in categories %}{% if summary[c].trips %}
+  <div class="tile"><div class="k">{{ c }}</div><div class="v">${{ '{:,.2f}'.format(summary[c].amount) }}</div>
+    <div class="s">{{ '{:,.1f}'.format(summary[c].miles) }} mi &middot; {{ summary[c].trips }} trip{{ 's' if summary[c].trips != 1 }}</div></div>
+  {% endif %}{% endfor %}
+  <div class="tile total"><div class="k">{{ year }} mileage deduction</div><div class="v">${{ '{:,.2f}'.format(total.amount) }}</div>
+    <div class="s">{{ '{:,.1f}'.format(total.miles) }} mi &middot; {{ total.trips }} trip{{ 's' if total.trips != 1 }}</div></div>
+  <div class="tile grand"><div class="k">Mileage + phone</div><div class="v">${{ '{:,.2f}'.format(total.amount + phone_total) }}</div>
+    <div class="s">phone: ${{ '{:,.2f}'.format(phone_total) }} &middot; <a href="{{ url_for('phone', year=year) }}">view</a></div></div>
+</div>
+
+<div class="sheet-wrap">
+<table class="sheet">
+  <thead>
+    <tr class="letters"><th class="rownum"></th>{% for l in 'ABCDEFGHI' %}<th>{{ l }}</th>{% endfor %}<th></th></tr>
+    <tr class="names">
+      <th class="rownum" style="background:var(--head);color:#666">1</th>
+      <th>Date</th><th>Description</th><th>Category</th><th>Start Odo</th><th>End Odo</th>
+      <th>Miles</th><th>IRS Rate</th><th>Deduction</th><th>Running Total</th><th></th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr data-update-url="{{ url_for('update_trip', trip_id=r.id) }}">
+      <td class="rownum">{{ loop.index + 1 }}</td>
+      <td contenteditable="true" data-field="trip_date">{{ r.trip_date }}</td>
+      <td contenteditable="true" data-field="description">{{ r.description }}</td>
+      <td data-field="category">
+        <select data-field="category" style="border:0;padding:0;background:transparent">
+          {% for c in categories %}<option value="{{ c }}" {{ 'selected' if c==r.category }}>{{ c|capitalize }}</option>{% endfor %}
+        </select>
+      </td>
+      <td class="num" contenteditable="true" data-field="start_odo">{{ '%.1f'|format(r.start_odo) if r.start_odo is not none }}</td>
+      <td class="num" contenteditable="true" data-field="end_odo">{{ '%.1f'|format(r.end_odo) if r.end_odo is not none }}</td>
+      <td class="num" contenteditable="true" data-field="miles">{{ '{:,.1f}'.format(r.miles) }}</td>
+      <td class="num {{ '' if r.rate_exact else 'warn' }}">${{ '%.3f'|format(r.rate) }}</td>
+      <td class="num">${{ '{:,.2f}'.format(r.amount) }}</td>
+      <td class="num muted">${{ '{:,.2f}'.format(r.running) }}</td>
+      <td><form method="post" action="{{ url_for('delete_trip', trip_id=r.id, year=year) }}" onsubmit="return confirm('Delete this trip?')"><button class="del" title="Delete">&times;</button></form></td>
+    </tr>
+  {% else %}
+    <tr><td class="rownum">2</td><td colspan="10" class="muted" style="text-align:center;padding:24px">No trips logged for {{ year }} yet &mdash; add one above.</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if rows %}
+  <tfoot>
+    <tr><td class="rownum">{{ rows|length + 2 }}</td><td>TOTAL</td><td></td><td></td><td></td><td></td>
+      <td class="num">{{ '{:,.1f}'.format(total.miles) }}</td><td></td>
+      <td class="num">${{ '{:,.2f}'.format(total.amount) }}</td><td></td><td></td></tr>
+  </tfoot>
+  {% endif %}
+</table>
+</div>
+<p class="muted" style="font-size:12px">Click any white cell to edit it, then press Enter or click away to save. Deduction = Miles &times; IRS rate for the trip's year and category.</p>
+{% endblock %}

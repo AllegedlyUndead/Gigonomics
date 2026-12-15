@@ -224,7 +224,7 @@ Supplies & equipment · Tolls · Parking · Other
 
 | Button | Where | What you get |
 |---|---|---|
-| Export Excel | Deductions, Blocks | `gigonomics_YEAR.xlsx`: Mileage, Blocks, Phone, Expenses and Summary sheets, with live formulas |
+| Export Excel | Deductions, Blocks | `gigonomics_YEAR.xlsx`: opens on **All deductions** (every trip, purchase and bill with a total), then Summary, Mileage, Blocks, Phone and Expenses sheets, with live formulas |
 | Export CSV | Deductions | `deductions_YEAR.csv`: every trip, purchase and bill, with a total |
 | Export CSV | Blocks | `blocks_YEAR.csv`: every block with gas, net and net/hr |
 
