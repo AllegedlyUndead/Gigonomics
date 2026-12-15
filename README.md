@@ -34,6 +34,7 @@
   - [Try it on a Windows PC](#try-it-on-a-windows-pc)
   - [Run it on Unraid](#run-it-on-unraid)
   - [Automatic Docker image](#automatic-docker-image-github-actions)
+  - [Unraid template](#unraid-template-docker-tab-no-compose)
   - [Environment variables](#environment-variables)
 - [Security and privacy](#security-and-privacy)
 - [Locked out?](#locked-out)
@@ -332,6 +333,31 @@ Keep the same `SECRET_KEY` you use now so nobody gets signed out. To update afte
 **Update Stack** in Compose Manager (it pulls the new image and restarts). With the image, the app's code
 no longer needs to be copied to the server; only the `data` folder lives there.
 
+### Unraid template (Docker tab, no Compose)
+
+`templates/gigonomics.xml` is a ready-made Unraid template. It gives the container its icon, WebUI link,
+Project and Support links and screenshots in the Docker tab, the same way apps from the Apps store look.
+It needs the image on Docker Hub first (see above).
+
+1. Replace `DOCKERHUB_USER` and `GITHUB_USER` in `templates/gigonomics.xml` and `ca_profile.xml` with your names, and push.
+2. On the server, save the template where Unraid looks for your own templates:
+
+   ```bash
+   curl -fsSL -o /boot/config/plugins/dockerMan/templates-user/my-Gigonomics.xml \
+     https://raw.githubusercontent.com/GITHUB_USER/gigonomics/main/templates/gigonomics.xml
+   ```
+
+3. **Docker → Add Container**, pick **Gigonomics** under User templates, check the fields, and click **Apply**.
+
+**Switching from the Compose stack:** Compose Down the old stack first (both use the name `gigonomics` and the same port).
+In the template, set **Data** to `/mnt/user/appdata/gigonomics/data` so it uses your existing database, and under
+**Show more settings** put the same `SECRET_KEY` you had in the compose file. Leave it blank and everyone simply signs in again.
+Unraid passes your server's time zone to the container automatically.
+
+**Submitting to Community Applications:** the repository also has what the store asks for: `ca_profile.xml`,
+a `LICENSE`, and the template under `templates/`. Submit the GitHub repository at https://ca.unraid.net/submit/new,
+run Validate and Scan, then send it for review.
+
 ### Environment variables
 
 | Variable | Default | Purpose |
@@ -374,7 +400,9 @@ gigonomics/
 ├── docker-compose.yml   Unraid / Compose Manager stack
 ├── Dockerfile           the ready-made image
 ├── .github/workflows/   builds and publishes the image to Docker Hub
-├── templates/           pages
+├── templates/           pages, plus gigonomics.xml (the Unraid template)
+├── ca_profile.xml       Community Applications profile
+├── LICENSE              MIT
 ├── static/              icons and web-app manifest
 └── docs/images/         screenshots for this page (computer and phone)
 ```

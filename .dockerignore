@@ -7,3 +7,6 @@ venv/
 .github/
 docs/
 *.md
+templates/*.xml
+ca_profile.xml
+LICENSE
