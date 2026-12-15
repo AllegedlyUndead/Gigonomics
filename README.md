@@ -153,7 +153,8 @@ Everything here is per person except the admin sections.
   <img src="docs/images/phone-people.png" width="240" align="top" alt="People admin on a phone">
 </p>
 
-The first person to set it up is the **admin**. Admins can:
+The first person to set it up is the **admin**, so create your account before putting the app on a domain
+(see [Run it on Unraid](#run-it-on-unraid), step 6). Admins can:
 
 - **Invite people** with a one-time link that expires after 7 days. The person picks their own username and password.
 - **Manage accounts:** set a temporary password (they must choose a new one and are told you reset it), email them a reset code, make or remove admins, or delete an account and its data.
@@ -263,15 +264,19 @@ The included `docker-compose.yml` runs the app straight from the project folder 
    - if port 8095 is taken, change it in `ports` and in the icon line (leave `[PORT:8080]` alone).
 4. Click **Compose Up**. The first start takes about a minute while it installs Tesseract and the Python packages. It's ready when the log says `Serving on http://0.0.0.0:8080`.
 5. Docker tab → click the container's icon → **WebUI**.
+6. **Create your admin account right away, from your home network**, before you connect a domain, tunnel or
+   reverse proxy. Whoever finishes setup first becomes the admin, so claim it while only your network can reach it.
+   Then set up outside access.
 
 **Updating:** copy the new files over the old ones (don't delete the folder, because `data` lives inside it),
 then Compose Down and Compose Up.
 
 **Backups:** back up `/mnt/user/appdata/gigonomics/data`. `mileage.db` holds everyone's data and `uploads/` holds the screenshots and receipts.
 
-**From outside your home:** use an HTTPS reverse proxy, a Cloudflare Tunnel or a VPN rather than a raw port forward.
-If a brand-new install is first opened from outside your network, it asks for the code in
-`data/setup-code.txt`, so nobody can claim the admin account before you do.
+**From outside your home:** use an HTTPS reverse proxy, a Cloudflare Tunnel or a VPN rather than a raw port forward,
+and only after you've created your admin account (step 6). As a safety net, if a brand-new install with no accounts
+is opened from outside your network, the setup page asks for the code in `data/setup-code.txt` (a file only someone
+with access to your server can read), so a stranger who finds the address first still can't claim the admin account.
 
 A `Dockerfile` is included too, if you'd rather build a ready-made image (faster starts, no internet needed at start).
 
