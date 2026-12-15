@@ -1,0 +1,247 @@
+{% extends "base.html" %}
+{% block title %}Settings - Gigonomics{% endblock %}
+{% block content %}
+<style>
+  .fgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:14px; }
+  .fgrid input { width:100%; }
+  .hint { font-size:12px; color:var(--ink3); margin-top:4px; }
+  h2 { font-size:15px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink2); margin:0 0 14px; }
+  .apps { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:8px; }
+  .app { display:flex; align-items:center; gap:9px; font-size:15px; color:var(--ink); margin:0; padding:9px 12px;
+         border:1.5px solid var(--line); border-radius:12px; cursor:pointer; background:var(--field); }
+  .app:hover { background:var(--hover); }
+  .app input { width:18px; height:18px; margin:0; accent-color:var(--ink); }
+  .app i { width:11px; height:11px; border-radius:3px; display:inline-block; }
+  code { background:var(--hover); padding:1px 5px; border-radius:5px; font-size:12px; }
+  h3 { font-size:13px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink3); margin:20px 0 8px; }
+  .badge { display:inline-block; font-size:10px; letter-spacing:.08em; text-transform:uppercase; padding:2px 7px; border-radius:999px;
+           background:var(--hover); color:var(--ink2); vertical-align:2px; margin-left:6px; font-weight:600; }
+  .badge.warnb { background:var(--miss-bg); color:var(--miss-ink); }
+  .list { border:1.5px solid var(--line); border-radius:14px; overflow:hidden; }
+  .row-item { display:flex; gap:10px; align-items:center; padding:10px 12px; border-top:1px solid var(--line); flex-wrap:wrap; }
+  .row-item:first-child { border-top:0; }
+  .row-item form { margin:0; }
+  .linkbox { width:100%; margin-top:6px; font-size:13px; font-family:ui-monospace, Menlo, monospace; }
+  .manage summary { list-style:none; } .manage summary::-webkit-details-marker { display:none; }
+  .manage[open] { flex-basis:100%; }
+  .manage-box { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  .del-user { display:flex; gap:6px; } .del-user input { width:190px; }
+  @media (max-width:520px) { .row-item > div:first-child { flex-basis:100%; } }
+  .seg { display:inline-flex; gap:8px; flex-wrap:wrap; }
+  .seg button { background:var(--field); color:var(--ink); border:1.5px solid var(--field-line); border-radius:14px; padding:9px 18px; font-size:15px; }
+  .seg button:hover { background:var(--hover); border-color:var(--field-line); }
+  .seg button.on { background:var(--ink); color:var(--btn-ink); border-color:var(--ink); }
+</style>
+
+<form class="card" method="post" action="{{ url_for('set_theme') }}" id="themeForm">
+  <h2>Appearance</h2>
+  <div class="seg" role="group" aria-label="Theme">
+    {% for val, name in [('light', 'Light'), ('dark', 'Dark'), ('auto', 'Match device')] %}
+    <button type="submit" name="theme" value="{{ val }}" class="{{ 'on' if theme == val }}">{{ name }}</button>
+    {% endfor %}
+  </div>
+  <p class="hint">"Match device" follows your phone or computer's light/dark setting. Saved on the server, so it applies on every device.</p>
+</form>
+
+<form class="card" method="post">
+  <input type="hidden" name="form" value="platforms">
+  <h2>Gig apps</h2>
+  <p class="hint" style="margin-top:-6px">Tick the apps you drive for. Only these show in the platform drop-down and on the dashboard. Blocks you've already logged keep their app even if you untick it.</p>
+  <div class="apps">
+    {% for k, full, short, cl, cd in platform_list %}
+    <label class="app"><input type="checkbox" name="p_{{ k }}" value="1" {{ 'checked' if k in enabled }}>
+      <i style="background:var(--p-{{ k }})"></i>{{ full }}</label>
+    {% endfor %}
+  </div>
+  <div style="margin-top:14px"><button type="submit">Save apps</button></div>
+</form>
+
+<form class="card" method="post">
+  <input type="hidden" name="form" value="general">
+  <h2>Gas &amp; net pay</h2>
+  <div class="fgrid">
+    <div><label>Your car's MPG</label><input type="number" name="mpg" step="0.1" min="1" value="{{ s.mpg }}">
+      <div class="hint">Real-world, mixed driving</div></div>
+    <div><label>Gas price ($/gal)</label><input type="number" name="gas_price" step="0.01" min="0" value="{{ s.gas_price }}">
+      <div class="hint">Update when prices move</div></div>
+  </div>
+  <p class="hint">Net = gross pay &minus; (miles &divide; MPG &times; gas price). Changing these recalculates every block.</p>
+
+  <h2 style="margin-top:22px">Goal</h2>
+  <div class="fgrid">
+    <div><label>Weekly goal ($)</label><input type="number" name="weekly_goal" step="1" min="0" value="{{ s.weekly_goal }}"></div>
+    <div><label>Work days per week</label><input type="number" name="work_days" step="1" min="1" max="7" value="{{ s.work_days }}"></div>
+  </div>
+  <p class="hint">The dashed "daily pace" line on the dashboard is weekly goal &divide; work days. Set the goal to 0 to hide it.</p>
+
+  <h2 style="margin-top:22px">Dashboard year</h2>
+  <div class="fgrid">
+    <div><label>Show totals for</label>
+      <select name="dashboard_year" style="width:100%">
+        <option value="current" {{ 'selected' if dashboard_year == 'current' }}>Current year ({{ this_year }})</option>
+        {% for y in years %}<option value="{{ y }}" {{ 'selected' if dashboard_year == y|string }}>{{ y }}</option>{% endfor %}
+      </select></div>
+  </div>
+  <p class="hint">The dashboard's yearly totals (gross, net, net/hr, miles and deduction) count Jan 1 &ndash; Dec 31 of this year.
+    "Current year" switches over by itself on January 1.</p>
+  <div style="margin-top:16px"><button type="submit">Save settings</button></div>
+</form>
+
+<div class="card" id="account">
+  <h2>Your account</h2>
+  {% if me.must_change %}<p class="warn" style="margin:-4px 0 12px"><b>Choose a new password</b> to keep using Gigonomics &mdash; your password was reset.</p>{% endif %}
+  <form method="post" class="fgrid">
+    <input type="hidden" name="form" value="account">
+    <div><label>Username</label><input type="text" name="username" value="{{ me.username }}" maxlength="40" autocomplete="username" required></div>
+    <div><label>Email (for password resets)</label><input type="email" name="email" value="{{ me.email }}" maxlength="120" autocomplete="email" placeholder="you@example.com"></div>
+    <div><label>New password {% if not me.must_change %}(blank = keep){% endif %}</label><input type="password" name="password" minlength="8" autocomplete="new-password" {{ 'required' if me.must_change }}></div>
+    <div><label>New password again</label><input type="password" name="password2" minlength="8" autocomplete="new-password"></div>
+    <div><label>Current password</label><input type="password" name="current" required autocomplete="current-password"></div>
+    <div style="align-self:end"><button type="submit">Save account</button></div>
+  </form>
+  <p class="hint">Changing your password signs out your other phones and browsers.
+    {% if not me.email %}<b>Add an email</b> so you can reset your password yourself if you forget it.{% endif %}
+    {% if me.last_login %}&middot; Last sign-in: {{ me.last_login.replace('T', ' ')[:16] }}{% endif %}</p>
+  <details style="margin-top:14px">
+    <summary style="cursor:pointer;font-weight:600;color:var(--danger)">Delete my account</summary>
+    <form method="post" class="fgrid" style="margin-top:12px" onsubmit="return confirm('Delete your account and ALL of your blocks, miles, bills and screenshots? This cannot be undone.')">
+      <input type="hidden" name="form" value="delete_me">
+      <div><label>Your password</label><input type="password" name="current" required autocomplete="current-password"></div>
+      <div style="align-self:end"><button type="submit" class="secondary" style="color:var(--danger)">Delete everything</button></div>
+    </form>
+    <p class="hint">Removes your account and all of your data for good. Download an Excel export first if you want a copy.</p>
+  </details>
+</div>
+
+{% if me.is_admin %}
+<div class="card" id="users">
+  <h2>People <span class="badge">Admin</span></h2>
+  <p class="hint" style="margin-top:-6px">Invite friends with a one-time link. Each person only ever sees their own data &mdash; you can manage accounts here, but there's no way to view anyone else's blocks, miles or bills.</p>
+
+  <form method="post" class="entry" style="margin:12px 0 6px">
+    <input type="hidden" name="form" value="invite_new">
+    <div class="f-desc"><label>Who's it for? (optional note)</label><input type="text" name="note" maxlength="60" placeholder="e.g. Mike from the warehouse"></div>
+    <div><button type="submit">Create invite link</button></div>
+  </form>
+  <p class="hint" style="margin-top:0">Links work once and expire after 7 days.</p>
+
+  {% set open_invites = invites|selectattr('used_by', 'none')|list %}
+  {% if open_invites %}
+  <div class="list">
+    {% for i in open_invites %}
+    <div class="row-item">
+      <div style="flex:1;min-width:0">
+        <div><b>{{ i.note or 'Invite' }}</b> <span class="muted" style="font-size:12px">{% if i.expires_at < now_iso %}expired{% else %}expires {{ i.expires_at[:10] }}{% endif %}</span></div>
+        <input class="linkbox" type="text" readonly value="{{ url_for('join', token=i.token, _external=True) }}" onclick="this.select()">
+      </div>
+      <button type="button" class="secondary copy" data-link="{{ url_for('join', token=i.token, _external=True) }}">Copy</button>
+      <form method="post"><input type="hidden" name="form" value="invite_revoke"><input type="hidden" name="token" value="{{ i.token }}">
+        <button type="submit" class="secondary" title="Cancel this link">Cancel</button></form>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <h3>Accounts ({{ users|length }})</h3>
+  <div class="list">
+    {% for u in users %}
+    <div class="row-item user">
+      <div style="flex:1;min-width:0">
+        <div><b>{{ u.username }}</b>{% if u.id == me.id %} <span class="muted">(you)</span>{% endif %}
+          {% if u.is_admin %}<span class="badge">Admin</span>{% endif %}
+          {% if u.must_change %}<span class="badge warnb">Password reset pending</span>{% endif %}</div>
+        <div class="muted" style="font-size:13px">{{ u.email or 'no email' }} &middot; joined {{ u.created_at[:10] }} &middot; last sign-in {{ u.last_login[:10] if u.last_login else 'never' }}</div>
+      </div>
+      {% if u.id != me.id %}
+      <details class="manage">
+        <summary class="btn secondary">Manage</summary>
+        <div class="manage-box">
+          {% if u.email and smtp_ready %}
+          <form method="post"><input type="hidden" name="form" value="user_email_code"><input type="hidden" name="user_id" value="{{ u.id }}">
+            <button type="submit" class="secondary">Email them a reset code</button></form>
+          {% endif %}
+          <form method="post" data-name="{{ u.username }}" onsubmit="return confirm('Give ' + this.dataset.name + ' a temporary password? They will see that you reset it.')">
+            <input type="hidden" name="form" value="user_reset"><input type="hidden" name="user_id" value="{{ u.id }}">
+            <button type="submit" class="secondary">Set a temporary password</button></form>
+          <form method="post"><input type="hidden" name="form" value="user_admin"><input type="hidden" name="user_id" value="{{ u.id }}">
+            <input type="hidden" name="make" value="{{ '0' if u.is_admin else '1' }}">
+            <button type="submit" class="secondary">{{ 'Remove admin' if u.is_admin else 'Make admin' }}</button></form>
+          <form method="post" class="del-user"><input type="hidden" name="form" value="user_delete"><input type="hidden" name="user_id" value="{{ u.id }}">
+            <input type="text" name="confirm" placeholder="type {{ u.username }} to delete" autocomplete="off">
+            <button type="submit" class="secondary" style="color:var(--danger)">Delete account + data</button></form>
+        </div>
+      </details>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  <p class="hint">A temporary password makes them choose a new one at their next sign-in, and they're told you reset it. If they have an email and email is set up below, "Email them a reset code" lets them reset it without you ever knowing a password.</p>
+</div>
+
+<div class="card" id="email">
+  <h2>Email for password resets <span class="badge">Admin</span></h2>
+  <p class="hint" style="margin-top:-6px">So people can reset a forgotten password themselves. For Gmail: host <code>smtp.gmail.com</code>, port <code>587</code>, STARTTLS, your Gmail address, and an <b>app password</b> (Google Account &rarr; Security &rarr; App passwords) &mdash; not your normal password.</p>
+  <form method="post" class="fgrid" style="margin-top:12px" autocomplete="off">
+    <input type="hidden" name="form" value="smtp">
+    <div><label>SMTP server</label><input type="text" name="smtp_host" value="{{ smtp.smtp_host }}" placeholder="smtp.gmail.com"></div>
+    <div><label>Port</label><input type="number" name="smtp_port" value="{{ smtp.smtp_port or 587 }}"></div>
+    <div><label>Security</label><select name="smtp_security" style="width:100%">
+      {% for v, n in [('starttls','STARTTLS (port 587)'), ('ssl','SSL/TLS (port 465)'), ('none','None')] %}<option value="{{ v }}" {{ 'selected' if (smtp.smtp_security or 'starttls') == v }}>{{ n }}</option>{% endfor %}
+    </select></div>
+    <div><label>Username</label><input type="text" name="smtp_user" value="{{ smtp.smtp_user }}" placeholder="you@gmail.com"></div>
+    <div><label>Password {% if smtp_has_pw %}(saved &mdash; blank keeps it){% endif %}</label><input type="password" name="smtp_password" autocomplete="new-password"></div>
+    <div><label>Send from</label><input type="text" name="smtp_from" value="{{ smtp.smtp_from }}" placeholder="Gigonomics &lt;you@gmail.com&gt;"></div>
+    <div style="align-self:end"><button type="submit">Save email settings</button></div>
+  </form>
+  <form method="post" style="margin-top:12px"><input type="hidden" name="form" value="smtp_test">
+    <button type="submit" class="secondary" {{ 'disabled' if not smtp_ready }}>Send test email to {{ me.email or 'me' }}</button>
+    <span class="hint">{% if smtp_ready %}&#10003; Set up{% else %}Not set up yet &mdash; "Forgot password" will tell people to ask you instead.{% endif %}</span>
+  </form>
+</div>
+
+<div class="card" id="rates">
+  <h2>IRS standard mileage rates <span class="badge">Admin</span></h2>
+  <p class="hint" style="margin-top:-6px">Shared by everyone. The IRS publishes new rates each year, usually in December. Add or change a year below and every trip in that year recalculates.</p>
+  <div class="sheet-wrap" style="max-width:720px;margin:12px 0 16px">
+  <table class="sheet">
+    <thead><tr class="names"><th>Year</th>{% for c in categories %}<th>{{ c|capitalize }} ($/mi)</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for y, cats in rates|dictsort(reverse=true) %}
+      <tr><td>{{ y }}</td>{% for c in categories %}<td class="num">{{ '$%.3f'|format(cats[c]) if c in cats else '—' }}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <form method="post" class="entry">
+    <input type="hidden" name="form" value="rates">
+    <div><label>Year</label><input type="number" name="year" value="{{ next_year }}" style="width:90px" required></div>
+    {% for c in categories %}<div><label>{{ c|capitalize }}</label><input type="text" name="{{ c }}" placeholder="0.725 or 72.5" style="width:110px"></div>{% endfor %}
+    <div><button type="submit">Save year</button></div>
+  </form>
+  <p class="hint">Enter dollars (0.725) or cents (72.5). Blank fields are left unchanged. Check irs.gov ("standard mileage rates") for the official numbers.</p>
+</div>
+
+<div class="card">
+  <h2>Screenshot reading <span class="badge">Admin</span></h2>
+  {% if ocr_ready %}<p style="margin:0">&#10003; Tesseract OCR is installed and working.</p>
+  {% else %}<p class="warn" style="margin:0">Tesseract OCR isn't installed, so screenshots are saved but not read. See the README for setup.</p>{% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('button.copy').forEach(b => b.addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(b.dataset.link); b.textContent = 'Copied!'; }
+  catch (e) { const box = b.parentElement.querySelector('.linkbox'); box.select(); document.execCommand('copy'); b.textContent = 'Copied!'; }
+  setTimeout(() => b.textContent = 'Copy', 1500);
+}));
+document.querySelectorAll('#themeForm button').forEach(b => b.addEventListener('click', e => {
+  e.preventDefault();
+  document.documentElement.dataset.theme = b.value;
+  document.querySelectorAll('#themeForm button').forEach(x => x.classList.toggle('on', x === b));
+  fetch('{{ url_for('set_theme') }}', { method: 'POST', headers: { 'X-Requested-With': 'fetch' },
+                                       body: new URLSearchParams({ theme: b.value }) });
+}));
+</script>
+{% endblock %}

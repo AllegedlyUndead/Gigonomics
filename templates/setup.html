@@ -1,0 +1,16 @@
+{% extends "auth_base.html" %}
+{% block title %}Set up - Gigonomics{% endblock %}
+{% block auth %}
+<form method="post">
+  <h2>Welcome to Gigonomics</h2>
+  <div class="sub">Create the admin account. Any data already in the app becomes yours.</div>
+  {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+  {% if need_code %}
+  <label>Setup code</label>
+  <input type="text" name="code" autocomplete="off" required>
+  <p class="muted" style="font-size:12px;margin:6px 0 0">You're not on your home network, so a code is needed. It's in <b>setup-code.txt</b> in the app's data folder (e.g. /mnt/user/appdata/gigonomics/data).</p>
+  {% endif %}
+  {% set name_label, email_hint = 'Username', 'optional, for password resets' %}{% include "_account_fields.html" %}
+  <button type="submit">Create admin account</button>
+</form>
+{% endblock %}

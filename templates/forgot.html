@@ -1,0 +1,17 @@
+{% extends "auth_base.html" %}
+{% block title %}Forgot password - Gigonomics{% endblock %}
+{% block auth %}
+<h2>Forgot your password?</h2>
+{% if no_email %}
+  <p class="sub" style="margin-top:8px">Password reset emails aren't set up on this server. Ask the person who runs Gigonomics to reset it for you &mdash; they'll give you a temporary password, and you'll pick a new one when you sign in.</p>
+{% else %}
+<form method="post">
+  <div class="sub">Enter your username or email and we'll email you a 6-digit code.</div>
+  {% with msgs = get_flashed_messages() %}{% for m in msgs %}<p class="err">{{ m }}</p>{% endfor %}{% endwith %}
+  <label>Username or email</label>
+  <input type="text" name="who" autocomplete="username" autocapitalize="none" required autofocus>
+  <button type="submit">Email me a code</button>
+</form>
+{% endif %}
+<div class="links"><a href="{{ url_for('login') }}">Back to sign in</a></div>
+{% endblock %}

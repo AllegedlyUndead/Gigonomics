@@ -1,0 +1,18 @@
+{% extends "auth_base.html" %}
+{% block title %}Reset password - Gigonomics{% endblock %}
+{% block auth %}
+<form method="post">
+  <h2>Check your email</h2>
+  <div class="sub">If <b>{{ who or 'that account' }}</b> has an email address on file, we just sent it a 6-digit code. It works for 15 minutes. Check spam if you don't see it.</div>
+  {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+  <input type="hidden" name="who" value="{{ who }}">
+  <label>6-digit code</label>
+  <input class="code" type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required autofocus>
+  <label>New password (8+ characters)</label>
+  <input type="password" name="password" minlength="8" autocomplete="new-password" required>
+  <label>New password again</label>
+  <input type="password" name="password2" minlength="8" autocomplete="new-password" required>
+  <button type="submit">Set new password</button>
+</form>
+<div class="links"><a href="{{ url_for('forgot') }}">Send a new code</a> &middot; <a href="{{ url_for('login') }}">Back to sign in</a></div>
+{% endblock %}

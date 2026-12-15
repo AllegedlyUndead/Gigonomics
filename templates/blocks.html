@@ -1,0 +1,208 @@
+{% extends "base.html" %}
+{% block title %}Blocks - Gigonomics{% endblock %}
+{% block content %}
+<style>
+  .grid2 { display:grid; grid-template-columns:minmax(260px, 360px) 1fr; gap:18px; align-items:start; }
+  .drop { border:2px dashed var(--field-line); border-radius:16px; padding:18px; text-align:center; background:var(--field); cursor:pointer; }
+  .drop.over { border-color:var(--ink); background:var(--hover); }
+  .drop input { display:none; }
+  .drop img { max-width:100%; max-height:300px; border-radius:10px; margin-top:10px; display:none; }
+  .scan-status { font-size:13px; margin-top:10px; min-height:18px; }
+  .found { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .found span { font-size:12px; padding:3px 8px; border-radius:999px; background:var(--ok-bg); color:var(--ok-ink); }
+  .found span.miss { background:var(--miss-bg); color:var(--miss-ink); }
+  details.raw { margin-top:10px; font-size:12px; } details.raw pre { white-space:pre-wrap; background:var(--hover); padding:8px; border-radius:8px; max-height:220px; overflow:auto; }
+  .fgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:12px; }
+  .fgrid input, .fgrid select { width:100%; }
+  .fgrid .wide { grid-column:1 / -1; }
+  .filled { background:var(--filled) !important; border-color:var(--filled-line) !important; }
+  .preview { font-size:14px; color:var(--ink2); margin-top:12px; }
+  @media (max-width:760px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+
+<p style="margin:2px 0 14px"><a href="{{ url_for('dashboard') }}" class="muted" style="text-decoration:none">&larr; Dashboard</a></p>
+<div class="grid2" id="add">
+  <div class="card">
+    <div class="label" style="margin-bottom:10px">Upload a screenshot</div>
+    <label class="drop" id="drop">
+      <input type="file" id="shot" accept="image/*">
+      <div id="dropText"><b>Tap to choose</b> or drag a gig app screenshot here</div>
+      <img id="thumb" alt="Screenshot preview">
+    </label>
+    <div class="scan-status" id="scanStatus">
+      {% if not ocr_ready %}<span class="warn">Screenshot reading is off: Tesseract OCR isn't installed. The picture will still be saved with the block. See the README.</span>{% endif %}
+    </div>
+    <div class="found" id="found"></div>
+    <details class="raw" id="rawBox" style="display:none"><summary>Text the app read</summary><pre id="raw"></pre></details>
+  </div>
+
+  <form class="card" method="post" action="{{ url_for('blocks_add') }}" id="blockForm" autocomplete="off">
+    <div class="label" style="margin-bottom:10px">Block details <span class="muted" style="text-transform:none;letter-spacing:0">&mdash; check these, then save</span></div>
+    <input type="hidden" name="image" id="f_image">
+    <div class="fgrid">
+      <div><label>Date</label><input type="date" name="work_date" id="f_work_date" value="{{ today }}" required></div>
+      <div><label>Platform</label><select name="platform" id="f_platform">{% for p in platforms %}<option value="{{ p }}">{{ platform_names[p] }}</option>{% endfor %}</select></div>
+      <div><label>Start time</label><input type="time" name="start_time" id="f_start_time"></div>
+      <div><label>End time</label><input type="time" name="end_time" id="f_end_time"></div>
+      <div><label>Hours</label><input type="number" name="hours" id="f_hours" step="0.01" min="0" inputmode="decimal" placeholder="auto from times"></div>
+      <div><label>Gross pay ($)</label><input type="number" name="gross" id="f_gross" step="0.01" min="0" inputmode="decimal" placeholder="incl. tips"></div>
+      <div><label>Start odometer</label><input type="number" name="start_odo" id="f_start_odo" step="0.1" min="0" inputmode="decimal"
+        placeholder="{{ '{:,.0f}'.format(last_odo) ~ ' last' if last_odo is not none else 'optional' }}"></div>
+      <div><label>End odometer</label><input type="number" name="end_odo" id="f_end_odo" step="0.1" min="0" inputmode="decimal" placeholder="optional"></div>
+      <div><label>Miles driven</label><input type="number" name="miles" id="f_miles" step="0.1" min="0" inputmode="decimal" placeholder="auto from odometer"></div>
+      <div><label>Tips ($, part of gross)</label><input type="number" name="tips" id="f_tips" step="0.01" min="0" inputmode="decimal"></div>
+      <div class="wide"><label>Notes</label><input type="text" name="notes" id="f_notes" placeholder="optional"></div>
+    </div>
+    <div class="preview" id="preview"></div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <button type="submit">Save block</button>
+      <button type="button" class="secondary" id="clearBtn">Clear</button>
+    </div>
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Miles count toward your mileage deduction automatically. Net = gross &minus; gas estimate
+      ({{ '%g'|format(mpg) }} MPG at ${{ '%.2f'|format(gas_price) }}/gal &middot; <a href="{{ url_for('settings_page') }}">change</a>).</p>
+  </form>
+</div>
+
+<div class="toolbar">
+  <form method="get" style="display:flex;gap:8px;align-items:center">
+    <label style="margin:0">Year</label>
+    <select name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y==year }}>{{ y }}</option>{% endfor %}</select>
+    <span class="muted" style="font-size:14px">{{ rows|length }} block{{ 's' if rows|length != 1 }}</span>
+  </form>
+  <div>
+    <a class="btn secondary" href="{{ url_for('blocks_export_csv', year=year) }}">Export CSV</a>
+    <a class="btn" href="{{ url_for('export', year=year, fmt='xlsx') }}" title="One workbook: mileage, blocks, phone and summary">Export Excel</a>
+  </div>
+</div>
+
+<div class="sheet-wrap scroll">
+<table class="sheet">
+  <thead>
+    <tr class="letters"><th class="rownum"></th>{% for l in 'ABCDEFGHIJKLMN' %}<th>{{ l }}</th>{% endfor %}<th></th></tr>
+    <tr class="names"><th class="rownum">1</th>
+      <th>Date</th><th>Platform</th><th>Time</th><th>Hours</th><th>Gross</th><th>Tips</th><th>Start Odo</th><th>End Odo</th><th>Miles</th>
+      <th>Gas est.</th><th>Net</th><th>Net/hr</th><th>Notes</th><th>Screenshot</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for r in rows %}
+    <tr data-update-url="{{ url_for('blocks_update', block_id=r.id) }}">
+      <td class="rownum">{{ loop.index + 1 }}</td>
+      <td contenteditable="true" data-field="work_date">{{ r.work_date }}</td>
+      <td><select data-field="platform">{% for p in all_platforms if p in platforms or p == r.platform %}<option value="{{ p }}" {{ 'selected' if p==r.platform }}>{{ platform_names[p] }}</option>{% endfor %}</select></td>
+      <td class="muted">{{ r.start_time ~ '–' ~ r.end_time if r.start_time and r.end_time else '' }}</td>
+      <td class="num" contenteditable="true" data-field="hours">{{ '%.2f'|format(r.hours) }}</td>
+      <td class="num" contenteditable="true" data-field="gross">{{ '{:,.2f}'.format(r.gross) }}</td>
+      <td class="num" contenteditable="true" data-field="tips">{{ '{:,.2f}'.format(r.tips) if r.tips else '' }}</td>
+      <td class="num" contenteditable="true" data-field="start_odo">{{ '%.1f'|format(r.start_odo) if r.start_odo is not none }}</td>
+      <td class="num" contenteditable="true" data-field="end_odo">{{ '%.1f'|format(r.end_odo) if r.end_odo is not none }}</td>
+      <td class="num" contenteditable="true" data-field="miles">{{ '%.1f'|format(r.miles) }}</td>
+      <td class="num muted">{{ money2(r.gas) }}</td>
+      <td class="num"><b>{{ money2(r.net) }}</b></td>
+      <td class="num">{{ money2(r.net_hr) if r.net_hr is not none else '' }}</td>
+      <td contenteditable="true" data-field="notes" style="white-space:normal;min-width:140px">{{ r.notes }}</td>
+      <td>{% if r.image %}<a href="{{ url_for('uploaded', name=r.image) }}" target="_blank">view</a>{% endif %}</td>
+      <td><form method="post" action="{{ url_for('blocks_delete', block_id=r.id, year=year) }}" onsubmit="return confirm('Delete this block (and its mileage entry)?')"><button class="del" title="Delete">&times;</button></form></td>
+    </tr>
+  {% else %}
+    <tr><td class="rownum">2</td><td colspan="15" class="muted" style="text-align:center;padding:24px">No blocks for {{ year }} yet &mdash; add one above.</td></tr>
+  {% endfor %}
+  </tbody>
+  {% if rows %}
+  <tfoot><tr><td class="rownum">{{ rows|length + 2 }}</td><td>TOTAL</td><td></td><td></td>
+    <td class="num">{{ '%.2f'|format(tot.hours) }}</td><td class="num">{{ money2(tot.gross) }}</td><td></td><td></td><td></td>
+    <td class="num">{{ '{:,.1f}'.format(tot.miles) }}</td><td class="num">{{ money2(tot.gas) }}</td>
+    <td class="num">{{ money2(tot.net) }}</td><td class="num">{{ money2(tot.net_hr) if tot.net_hr is not none else '' }}</td><td></td><td></td><td></td></tr></tfoot>
+  {% endif %}
+</table>
+</div>
+<p class="muted" style="font-size:12px">Click a cell to edit it. Changing miles, date or platform also updates the matching mileage entry.</p>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const MPG = {{ mpg|tojson }}, PRICE = {{ gas_price|tojson }};
+  const LABELS = { platform: 'Platform', gross: 'Pay', hours: 'Hours', miles: 'Miles', date: 'Date' };
+  const drop = $('drop'), input = $('shot');
+
+  function preview() {
+    const g = parseFloat($('f_gross').value) || 0, mi = parseFloat($('f_miles').value) || 0;
+    let h = parseFloat($('f_hours').value);
+    if (!h) h = hoursFromTimes();
+    if (!g && !mi) { $('preview').textContent = ''; return; }
+    const gas = MPG > 0 ? mi / MPG * PRICE : 0, net = g - gas;
+    $('preview').innerHTML = `Gas est. <b>$${gas.toFixed(2)}</b> &middot; Net <b>$${net.toFixed(2)}</b>` +
+      (h ? ` &middot; <b>$${(net / h).toFixed(2)}</b>/hr over ${h.toFixed(2)} h` : '');
+  }
+  function hoursFromTimes() {
+    const s = $('f_start_time').value, e = $('f_end_time').value;
+    if (!s || !e) return 0;
+    const [sh, sm] = s.split(':').map(Number), [eh, em] = e.split(':').map(Number);
+    let mins = (eh * 60 + em) - (sh * 60 + sm); if (mins <= 0) mins += 1440;
+    return mins / 60;
+  }
+  ['f_gross', 'f_miles', 'f_hours', 'f_start_time', 'f_end_time'].forEach(id => $(id).addEventListener('input', preview));
+  let milesTyped = false;
+  $('f_miles').addEventListener('input', () => { milesTyped = $('f_miles').value !== ''; });
+  function odoMiles() {
+    const a = parseFloat($('f_start_odo').value), b = parseFloat($('f_end_odo').value);
+    const box = $('f_end_odo');
+    box.setCustomValidity(a >= 0 && b >= 0 && b < a ? 'End reading is lower than the start' : '');
+    if (!milesTyped && a >= 0 && b > a && b - a <= 2000) { $('f_miles').value = (b - a).toFixed(1); $('f_miles').classList.add('filled'); preview(); }
+  }
+  ['f_start_odo', 'f_end_odo'].forEach(id => $(id).addEventListener('input', odoMiles));
+  $('f_start_odo').addEventListener('focus', () => {
+    const last = {{ last_odo|tojson }};
+    if (last !== null && $('f_start_odo').value === '') { $('f_start_odo').value = last; $('f_start_odo').select(); }
+  });
+  ['f_start_time', 'f_end_time'].forEach(id => $(id).addEventListener('change', () => {
+    const h = hoursFromTimes(); if (h) { $('f_hours').value = h.toFixed(2); preview(); }
+  }));
+
+  function fill(id, v) { if (v === undefined || v === null) return; const n = $(id); n.value = v; n.classList.add('filled'); }
+
+  async function scan(file) {
+    if (!file) return;
+    $('thumb').src = URL.createObjectURL(file); $('thumb').style.display = 'block';
+    $('dropText').innerHTML = '<b>Tap to choose a different screenshot</b>';
+    $('scanStatus').textContent = 'Reading screenshot…'; $('found').innerHTML = ''; $('rawBox').style.display = 'none';
+    document.querySelectorAll('.filled').forEach(n => n.classList.remove('filled'));
+    const fd = new FormData(); fd.append('image', file);
+    let data;
+    try { const res = await fetch('{{ url_for('blocks_scan') }}', { method: 'POST', body: fd, headers: { 'X-Requested-With': 'fetch' } }); data = await res.json(); }
+    catch (e) { $('scanStatus').innerHTML = '<span class="warn">Upload failed - check the server is running.</span>'; return; }
+    if (data.image) $('f_image').value = data.image;
+    if (!data.ok) {
+      const w = document.createElement('span'); w.className = 'warn'; w.textContent = data.error;
+      $('scanStatus').replaceChildren(w, ' Fill in the details by hand.'); return;
+    }
+    const f = data.fields;
+    fill('f_work_date', f.work_date); fill('f_platform', f.platform); fill('f_start_time', f.start_time);
+    fill('f_end_time', f.end_time); fill('f_hours', f.hours); fill('f_gross', f.gross); fill('f_tips', f.tips); fill('f_miles', f.miles);
+    if (f.miles) milesTyped = true;
+    const found = f.found || [];
+    $('found').innerHTML = Object.keys(LABELS).map(k => `<span class="${found.includes(k) ? '' : 'miss'}">${found.includes(k) ? '✓' : '?'} ${LABELS[k]}</span>`).join('');
+    $('scanStatus').textContent = found.length ? 'Filled in what it could find (green boxes). Check them, add anything missing, then save.'
+                                               : "Couldn't find block details in that picture. Fill them in by hand; the screenshot will still be saved.";
+    if (f.platform_off) $('scanStatus').textContent += ` It looks like a ${f.platform_off} screenshot, but that app is switched off in Settings.`;
+    $('raw').textContent = data.text || ''; $('rawBox').style.display = data.text ? 'block' : 'none';
+    preview();
+  }
+
+  input.addEventListener('change', () => scan(input.files[0]));
+  ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) scan(e.dataTransfer.files[0]); });
+  window.addEventListener('paste', e => { const it = [...(e.clipboardData || {}).items || []].find(i => i.type.startsWith('image/'));
+    if (it) scan(it.getAsFile()); });
+
+  $('clearBtn').addEventListener('click', () => {
+    $('blockForm').reset(); $('f_image').value = ''; $('f_work_date').value = '{{ today }}'; milesTyped = false;
+    document.querySelectorAll('.filled').forEach(n => n.classList.remove('filled'));
+    $('thumb').style.display = 'none'; $('dropText').innerHTML = '<b>Tap to choose</b> or drag a gig app screenshot here';
+    $('found').innerHTML = ''; $('scanStatus').textContent = ''; $('rawBox').style.display = 'none'; preview();
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,8 @@
+  <label>{{ name_label }}</label>
+  <input type="text" name="username" maxlength="40" autocomplete="username" autocapitalize="none" required autofocus value="{{ request.form.username }}">
+  <label>Email <span class="muted">({{ email_hint }})</span></label>
+  <input type="email" name="email" maxlength="120" autocomplete="email" value="{{ request.form.email }}">
+  <label>Password (8+ characters)</label>
+  <input type="password" name="password" minlength="8" autocomplete="new-password" required>
+  <label>Password again</label>
+  <input type="password" name="password2" minlength="8" autocomplete="new-password" required>

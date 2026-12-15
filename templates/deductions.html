@@ -1,0 +1,316 @@
+{% extends "base.html" %}
+{% block title %}Deductions - Gigonomics{% endblock %}
+{% block content %}
+<style>
+  .ded-top { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:4px 0 14px; }
+  .ded-top form { display:flex; gap:8px; align-items:center; }
+  .jump { display:flex; gap:8px; margin-bottom:18px; flex-wrap:wrap; }
+  .jump a { text-decoration:none; padding:7px 14px; border-radius:999px; border:1.5px solid var(--line); background:var(--card); font-size:14px; }
+  .jump a:hover { background:var(--hover); }
+  .section { scroll-margin-top:12px; margin-top:10px; }
+  .section-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin:28px 0 12px; }
+  .ded-stats { grid-template-columns:repeat(4, minmax(0,1fr)); }
+  @media (max-width:980px) { .ded-stats { grid-template-columns:repeat(2, minmax(0,1fr)); } }
+  .filters { display:flex; gap:6px; flex-wrap:wrap; }
+  .filters button { background:var(--field); color:var(--ink); border:1.5px solid var(--field-line); border-radius:999px; padding:6px 13px; font-size:13px; }
+  .filters button:hover { background:var(--hover); border-color:var(--field-line); }
+  .filters button span { color:var(--ink3); margin-left:3px; }
+  .filters button.on { background:var(--ink); color:var(--btn-ink); border-color:var(--ink); }
+  .filters button.on span { color:inherit; opacity:.7; }
+  #ledger td.wrap { white-space:normal; min-width:140px; }
+  #ledger td[data-pre]::before { content:attr(data-pre); }
+  #ledger td[data-suf]::after { content:attr(data-suf); color:var(--ink3); }
+  .kdot { display:inline-block; width:8px; height:8px; border-radius:2px; margin-right:6px; vertical-align:1px; }
+  .k-mileage { background:#4a74c9; } .k-expense { background:#d4744a; } .k-phone { background:#6a4ce2; }
+  .mi-card { padding:14px 16px; }
+  .mi-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .mi-head strong { display:block; margin-bottom:2px; }
+  .mi-head .muted { font-size:14px; }
+  #otherForm { margin-top:14px; padding-top:14px; border-top:1px solid var(--line); }
+  .mi-hint { font-size:13px; margin:8px 0 0; }
+  #otherForm[hidden], .mi-hint[hidden] { display:none; }
+  @media (max-width:520px) {
+    #otherForm:not([hidden]) { display:grid; grid-template-columns:1fr 1fr; align-items:end; }
+    #otherForm input[type=number] { width:100%; }
+    #otherForm .f-desc, #otherForm > div:first-of-type { grid-column:1 / -1; }
+    #otherForm .or { grid-column:1 / -1; margin:-4px 0; }
+    #otherForm > div:last-child { grid-column:1 / -1; }
+    #otherForm > div:last-child button { width:100%; }
+  }
+  .receipt-up { display:inline-flex; align-items:center; gap:4px; cursor:pointer; color:var(--ink3); font-size:13px; margin:0; }
+  .receipt-up input { display:none; }
+  .receipt-up:hover { color:var(--ink); }
+  @media (max-width:520px) { .ded-stats { grid-template-columns:1fr; } .ded-stats .stat .v { font-size:30px; } }
+  .calc summary { cursor:pointer; }
+  .calc-out { min-width:200px; }
+  .calc-pct { font-size:26px; font-weight:700; line-height:1.1; }
+  .calc-pct.bad { color:var(--danger); font-size:14px; font-weight:600; }
+</style>
+
+<div class="ded-top">
+  <form method="get">
+    <label style="margin:0">Tax year</label>
+    <select name="year" onchange="this.form.submit()">{% for y in years %}<option value="{{ y }}" {{ 'selected' if y==year }}>{{ y }}</option>{% endfor %}</select>
+  </form>
+  <div style="display:flex;gap:8px">
+    <a class="btn secondary" href="{{ url_for('export', year=year, fmt='csv') }}" title="Every deduction in one CSV file">Export CSV</a>
+    <a class="btn" href="{{ url_for('export', year=year, fmt='xlsx') }}" title="One workbook: mileage, blocks, phone, expenses and summary sheets">Export Excel</a>
+  </div>
+</div>
+
+<div class="stats ded-stats">
+  <div class="stat"><div class="label">Mileage deduction</div><div class="v">{{ money2(total.amount) }}</div>
+    <div class="s">{{ '{:,.1f}'.format(total.miles) }} mi &middot; auto from blocks</div></div>
+  <div class="stat"><div class="label">Phone deduction</div><div class="v">{{ money2(totals.deduction) }}</div>
+    <div class="s">{{ totals.months }} bill{{ 's' if totals.months != 1 }} &middot; {{ totals.avg_pct }}% business</div></div>
+  <div class="stat"><div class="label">Supplies &amp; expenses</div><div class="v">{{ money2(etot.deduction) }}</div>
+    <div class="s">{{ etot.count }} item{{ 's' if etot.count != 1 }}</div></div>
+  <div class="stat"><div class="label">{{ year }} total deductions</div><div class="v">{{ money2(grand_total) }}</div>
+    <div class="s">mileage + supplies + phone</div></div>
+</div>
+
+<div class="jump"><a href="#expenses">Supplies &amp; expenses &darr;</a><a href="#phone">Phone bill &darr;</a><a href="#entries">All entries &darr;</a></div>
+
+<section class="section" id="mileage">
+  <div class="card mi-card">
+    <div class="mi-head">
+      <div>
+        <strong>Mileage is filled in from your blocks.</strong>
+        <span class="muted">{{ '{:,.1f}'.format(block_miles) }} mi from {{ block_trips }} block{{ 's' if block_trips != 1 }}{% if other_trips %} + {{ '{:,.1f}'.format(other_miles) }} mi from {{ other_trips }} other trip{{ 's' if other_trips != 1 }}{% endif %} &middot; IRS rate ${{ '%.3f'|format(business_rate) }}/mi</span>
+        {% if not rates_exact %}<div class="warn" style="font-size:13px">&#9888; No {{ year }} rate set &mdash; using last year's. <a href="{{ url_for('settings_page') }}">Add it</a></div>{% endif %}
+      </div>
+      <button type="button" class="btn secondary" id="otherToggle" aria-expanded="false">+ Add other miles</button>
+    </div>
+    <form class="entry" method="post" action="{{ url_for('add_trip') }}" autocomplete="off" id="otherForm" hidden>
+      <input type="hidden" name="category" value="business">
+      <div><label>Date</label><input type="date" name="trip_date" value="{{ today }}" required></div>
+      <div class="f-desc"><label>What was it for?</label><input type="text" name="description" placeholder="e.g. Sent home from station, supply run" required></div>
+      <div><label>Miles</label><input type="number" name="miles" step="0.1" min="0" placeholder="0.0"></div>
+      <div class="or">or</div>
+      <div><label>Start odometer</label><input type="number" name="start_odo" step="0.1" min="0"></div>
+      <div><label>End odometer</label><input type="number" name="end_odo" step="0.1" min="0"></div>
+      <div><button type="submit">Add miles</button></div>
+    </form>
+    <p class="muted mi-hint" id="otherHint" hidden>For business driving that wasn't part of a block &mdash; like getting sent home from the station, or a trip just to buy work supplies.</p>
+  </div>
+</section>
+
+<section class="section" id="expenses">
+  <div class="section-head"><h2 class="section-title">Supplies &amp; expenses</h2></div>
+
+  <form class="card entry" method="post" action="{{ url_for('expense_add') }}" enctype="multipart/form-data" autocomplete="off">
+    <div><label>Date</label><input type="date" name="exp_date" value="{{ today }}" required></div>
+    <div class="f-desc"><label>What did you buy?</label><input type="text" name="item" maxlength="120" placeholder="e.g. Flashlight, storage bin, phone mount" required></div>
+    <div><label>Category</label>
+      <select name="category">{% for k, name in expense_types.items() %}<option value="{{ k }}">{{ name }}</option>{% endfor %}</select></div>
+    <div><label>Cost ($)</label><input type="number" name="amount" step="0.01" min="0" inputmode="decimal" placeholder="0.00" required></div>
+    <div><label>Business use %</label><input type="number" name="business_pct" step="1" min="0" max="100" value="100" inputmode="numeric" style="width:90px"></div>
+    <div><label>Receipt (optional)</label><input type="file" name="receipt" accept="image/*,application/pdf" style="width:200px"></div>
+    <div class="f-desc"><label>Notes</label><input type="text" name="notes" maxlength="300" placeholder="optional, e.g. where you bought it"></div>
+    <div><button type="submit">Add item</button></div>
+  </form>
+  <p class="muted" style="font-size:13px;margin:-8px 0 14px">Things you buy for gig work &mdash; a flashlight, bins, a hand truck, a phone mount &mdash; are business expenses, and tolls and parking for deliveries count on top of the mileage rate. If you also use something personally, lower the business %. Keep the receipt.</p>
+
+  {% if etot.count %}
+  <div class="summary">
+    {% for k, name in expense_types.items() %}{% if etot.by_cat[k] %}
+    <div class="tile"><div class="k">{{ name }}</div><div class="v">{{ money2(etot.by_cat[k]) }}</div></div>
+    {% endif %}{% endfor %}
+  </div>
+  {% endif %}
+
+</section>
+
+<section class="section" id="phone">
+  <div class="section-head"><h2 class="section-title">Phone bill</h2></div>
+
+  <form class="card entry" method="post" action="{{ url_for('phone_add') }}" autocomplete="off" id="phoneForm">
+    <div><label>Bill month</label><input type="month" name="bill_month" value="{{ this_month }}" required></div>
+    <div><label>Provider</label><input type="text" name="provider" value="{{ default_provider }}" placeholder="e.g. Verizon" style="width:150px"></div>
+    <div><label>Total bill ($)</label><input type="number" name="amount" step="0.01" min="0" placeholder="0.00" required></div>
+    <div><label>Business use %</label><input type="number" name="business_pct" step="1" min="0" max="100" value="{{ default_pct }}" required style="width:90px"></div>
+    <div class="f-desc"><label>Notes (how you worked out the %)</label><input type="text" name="notes" placeholder="e.g. 30 block hrs / 98 screen hrs = 30%"></div>
+    <label class="chk"><input type="checkbox" name="repeat" value="1"> Same bill for every month through December</label>
+    <div><button type="submit">Add bill</button></div>
+  </form>
+
+  <details class="card calc">
+    <summary><strong>Business-use % calculator</strong> <span class="muted">&mdash; work hours on the phone &divide; total phone hours</span></summary>
+    <div class="entry" style="margin-top:12px">
+      <div><label>Block hours per week</label><input type="number" id="c_hours" step="0.5" min="0" value="7.5"></div>
+      <div><label>Weeks per month</label><input type="number" id="c_weeks" step="0.5" min="1" value="4" style="width:80px"></div>
+      <div><label>Screen time (from Screen Time / Digital Wellbeing)</label>
+        <span style="display:flex;gap:6px">
+          <input type="number" id="c_screen" step="0.1" min="0" placeholder="e.g. 3.5">
+          <select id="c_unit"><option value="day">hrs per day</option><option value="week">hrs per week</option></select>
+        </span></div>
+      <div class="calc-out"><div class="muted" style="font-size:12px" id="c_detail">Enter your screen time</div><div class="calc-pct" id="c_pct">&mdash;</div></div>
+      <div><button type="button" id="c_use" disabled>Use this %</button></div>
+    </div>
+    <p class="muted" style="font-size:12px;margin:8px 0 0">Screen time already includes the time you spend in the delivery app. The result is rounded down to a whole percent. "Use this %" fills in the Business use % and Notes boxes above.</p>
+  </details>
+
+  <div class="note">
+    For a self-employed person, the business share of the phone bill can be deducted as an expense on Schedule C.
+    Deductible = Bill &times; Business use %. Keep a note of how you worked out the percentage, because the IRS can ask you to back it up.
+    Employees on a W-2 generally can't deduct unreimbursed phone costs.
+  </div>
+
+</section>
+
+<section class="section" id="entries">
+  <div class="section-head">
+    <h2 class="section-title">All entries &middot; {{ year }}</h2>
+    <div class="filters" role="group" aria-label="Show">
+      <button type="button" data-kind="all">All <span>{{ ledger|length }}</span></button>
+      <button type="button" data-kind="mileage">Mileage <span>{{ counts.mileage }}</span></button>
+      <button type="button" data-kind="expense">Supplies &amp; expenses <span>{{ counts.expense }}</span></button>
+      <button type="button" data-kind="phone">Phone <span>{{ counts.phone }}</span></button>
+    </div>
+  </div>
+
+  <div class="sheet-wrap scroll bottom">
+  <table class="sheet" id="ledger">
+    <thead>
+      <tr class="letters"><th class="rownum"></th>{% for l in 'ABCDEFGHIJ' %}<th>{{ l }}</th>{% endfor %}<th></th></tr>
+      <tr class="names"><th class="rownum">1</th>
+        <th>Date</th><th>Type</th><th>Description</th><th>Amount</th><th>Rate / %</th>
+        <th>Deductible</th><th>Running Total</th><th>Receipt</th><th>Notes</th><th></th></tr>
+    </thead>
+    <tbody>
+    {% for e in ledger %}{% set r = e.row %}
+      {% if e.kind == 'mileage' %}
+      {% set edit = 'contenteditable=true' if not r.block_id %}
+      <tr data-kind="mileage" data-ded="{{ r.amount }}" data-update-url="{{ url_for('update_trip', trip_id=r.id) }}">
+        <td class="rownum"></td>
+        <td {{ edit }} data-field="trip_date">{{ r.trip_date }}</td>
+        <td><i class="kdot k-mileage"></i>{{ 'Block miles' if r.block_id else 'Other miles' }}{% if r.category != 'business' %} <span class="muted">({{ r.category }})</span>{% endif %}</td>
+        <td {{ edit }} data-field="description" class="wrap">{{ r.description }}</td>
+        <td class="num" {{ edit }} data-field="miles" data-suf=" mi">{{ '{:,.1f}'.format(r.miles) }}</td>
+        <td class="num {{ '' if r.rate_exact else 'warn' }}" title="IRS rate for {{ r.trip_date[:4] }}">${{ '%.3f'|format(r.rate) }}/mi</td>
+        <td class="num">{{ money2(r.amount) }}</td>
+        <td class="num muted run"></td>
+        <td class="muted">&ndash;</td>
+        <td class="muted wrap">{% if r.start_odo is not none and r.end_odo is not none %}Odometer {{ '{:,.1f}'.format(r.start_odo) }} &rarr; {{ '{:,.1f}'.format(r.end_odo) }}{% endif %}{% if r.block_id %}{{ ' · ' if r.start_odo is not none and r.end_odo is not none }}<a href="{{ url_for('blocks_page', year=year) }}">edit on Blocks</a>{% endif %}</td>
+        <td>{% if not r.block_id %}<form method="post" action="{{ url_for('delete_trip', trip_id=r.id, year=year) }}" onsubmit="return confirm('Delete this trip?')"><button class="del" title="Delete">&times;</button></form>{% endif %}</td>
+      </tr>
+      {% elif e.kind == 'expense' %}
+      <tr data-kind="expense" data-ded="{{ r.deduction }}" data-update-url="{{ url_for('expense_update', exp_id=r.id) }}">
+        <td class="rownum"></td>
+        <td contenteditable="true" data-field="exp_date">{{ r.exp_date }}</td>
+        <td><i class="kdot k-expense"></i><select data-field="category">{% for k, name in expense_types.items() %}<option value="{{ k }}" {{ 'selected' if k == r.category }}>{{ name }}</option>{% endfor %}</select></td>
+        <td contenteditable="true" data-field="item" class="wrap">{{ r.item }}</td>
+        <td class="num" contenteditable="true" data-field="amount" data-pre="$">{{ '{:,.2f}'.format(r.amount) }}</td>
+        <td class="num" contenteditable="true" data-field="business_pct">{{ '%g'|format(r.business_pct) }}%</td>
+        <td class="num">{{ money2(r.deduction) }}</td>
+        <td class="num muted run"></td>
+        <td>
+          {% if r.receipt %}<a href="{{ url_for('uploaded', name=r.receipt) }}" target="_blank">view</a>{% endif %}
+          <form method="post" action="{{ url_for('expense_receipt', exp_id=r.id) }}" enctype="multipart/form-data" style="display:inline">
+            <label class="receipt-up" title="{{ 'Replace' if r.receipt else 'Add' }} receipt photo">{{ '&#8635;'|safe if r.receipt else '+ add' }}
+              <input type="file" name="receipt" accept="image/*,application/pdf" onchange="this.form.submit()"></label>
+          </form>
+        </td>
+        <td contenteditable="true" data-field="notes" class="wrap">{{ r.notes }}</td>
+        <td><form method="post" action="{{ url_for('expense_delete', exp_id=r.id, year=year) }}" onsubmit="return confirm('Delete this item (and its receipt)?')"><button class="del" title="Delete">&times;</button></form></td>
+      </tr>
+      {% else %}
+      <tr data-kind="phone" data-ded="{{ r.deduction }}" data-update-url="{{ url_for('phone_update', bill_id=r.id) }}">
+        <td class="rownum"></td>
+        <td contenteditable="true" data-field="bill_month">{{ r.bill_month }}</td>
+        <td><i class="kdot k-phone"></i>Phone bill</td>
+        <td contenteditable="true" data-field="provider" class="wrap">{{ r.provider }}</td>
+        <td class="num" contenteditable="true" data-field="amount" data-pre="$">{{ '{:,.2f}'.format(r.amount) }}</td>
+        <td class="num" contenteditable="true" data-field="business_pct">{{ '%g'|format(r.business_pct) }}%</td>
+        <td class="num">{{ money2(r.deduction) }}</td>
+        <td class="num muted run"></td>
+        <td class="muted">&ndash;</td>
+        <td contenteditable="true" data-field="notes" class="wrap">{{ r.notes }}</td>
+        <td><form method="post" action="{{ url_for('phone_delete', bill_id=r.id, year=year) }}" onsubmit="return confirm('Delete this bill?')"><button class="del" title="Delete">&times;</button></form></td>
+      </tr>
+      {% endif %}
+    {% endfor %}
+      <tr class="empty-row" {{ 'hidden' if ledger }}><td class="rownum">2</td><td colspan="10" class="muted" style="text-align:center;padding:24px">Nothing logged for {{ year }} yet.</td></tr>
+    </tbody>
+    <tfoot><tr><td class="rownum" id="foot-num"></td><td>TOTAL</td><td colspan="4" class="muted" id="foot-count" style="font-weight:400"></td>
+      <td class="num" id="foot-ded"></td><td></td><td></td><td></td><td></td></tr></tfoot>
+  </table>
+  </div>
+  <p class="muted" style="font-size:12px">Click a cell to edit it, then press Enter or click away to save. Block miles are changed on the Blocks page. Mileage deduction = miles &times; the IRS rate; supplies and phone = cost &times; business %. Tap "+ add" in the Receipt column to attach a photo to a supply.</p>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const t = document.getElementById('otherToggle'); if (!t) return;
+  t.addEventListener('click', () => {
+    const f = document.getElementById('otherForm'), open = f.hidden;
+    f.hidden = !open; document.getElementById('otherHint').hidden = !open;
+    t.setAttribute('aria-expanded', open); t.textContent = open ? 'Cancel' : '+ Add other miles';
+    if (open) f.description.focus();
+  });
+})();
+(function () {
+  const table = document.getElementById('ledger');
+  if (!table) return;
+  const rows = [...table.querySelectorAll('tbody tr[data-kind]')];
+  const money = v => (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const names = { all: ['entry', 'entries'], mileage: ['mileage trip', 'mileage trips'], expense: ['item', 'items'], phone: ['phone bill', 'phone bills'] };
+  function apply(kind) {
+    let n = 1, run = 0, shown = 0;
+    rows.forEach(tr => {
+      const show = kind === 'all' || tr.dataset.kind === kind;
+      tr.hidden = !show;
+      if (show) { n++; shown++; run += parseFloat(tr.dataset.ded) || 0;
+                  tr.querySelector('.rownum').textContent = n; tr.querySelector('.run').textContent = money(run); }
+    });
+    document.getElementById('foot-num').textContent = n + 1;
+    document.getElementById('foot-ded').textContent = money(run);
+    document.getElementById('foot-count').textContent = shown + ' ' + names[kind][shown === 1 ? 0 : 1];
+    table.querySelector('.empty-row').hidden = shown > 0;
+    document.querySelectorAll('.filters button').forEach(b => b.classList.toggle('on', b.dataset.kind === kind));
+    try { localStorage.setItem('ledgerFilter', kind); } catch (e) {}
+  }
+  document.querySelectorAll('.filters button').forEach(b => b.addEventListener('click', () => apply(b.dataset.kind)));
+  let start = 'all';
+  try { start = localStorage.getItem('ledgerFilter') || 'all'; } catch (e) {}
+  apply(start);
+})();
+
+(function () {
+  const $ = id => document.getElementById(id);
+  const ids = ['c_hours', 'c_weeks', 'c_screen', 'c_unit'];
+  let result = null;
+  try { const saved = JSON.parse(localStorage.getItem('phoneCalc') || '{}');
+        ids.forEach(id => { if (saved[id] !== undefined) $(id).value = saved[id]; }); } catch (e) {}
+
+  function calc() {
+    try { localStorage.setItem('phoneCalc', JSON.stringify(Object.fromEntries(ids.map(id => [id, $(id).value])))); } catch (e) {}
+    const hrs = parseFloat($('c_hours').value), weeks = parseFloat($('c_weeks').value), screen = parseFloat($('c_screen').value);
+    const out = $('c_pct'), detail = $('c_detail');
+    result = null; $('c_use').disabled = true; out.classList.remove('bad');
+    if (!(hrs >= 0) || !(weeks > 0) || !(screen > 0)) { out.innerHTML = '&mdash;'; detail.textContent = 'Enter your screen time'; return; }
+    const workMonth = hrs * weeks;
+    const phoneMonth = $('c_unit').value === 'day' ? screen * 7 * weeks : screen * weeks;
+    if (workMonth > phoneMonth) { out.textContent = 'Block hours are more than total screen time - check the numbers';
+                                  out.classList.add('bad'); detail.textContent = ''; return; }
+    const pct = Math.floor(workMonth / phoneMonth * 100);
+    const f = n => (Math.round(n * 10) / 10).toString();
+    out.textContent = pct + '%';
+    detail.textContent = f(workMonth) + ' work hrs ÷ ' + f(phoneMonth) + ' phone hrs per month';
+    result = { pct, note: 'Block ' + f(hrs) + ' hrs/wk x ' + f(weeks) + ' wks = ' + f(workMonth) + ' hrs / screen time ' +
+                          f(phoneMonth) + ' hrs per month = ' + pct + '%' };
+    $('c_use').disabled = false;
+  }
+  ids.forEach(id => $(id).addEventListener('input', calc));
+  $('c_use').addEventListener('click', () => {
+    if (!result) return;
+    const form = $('phoneForm');
+    form.business_pct.value = result.pct; form.notes.value = result.note;
+    form.amount.focus(); form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  calc();
+})();
+</script>
+{% endblock %}

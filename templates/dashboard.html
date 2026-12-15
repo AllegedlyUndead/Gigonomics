@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Gigonomics{% endblock %}
+{% block content %}
+<style>
+  .dash-top { display:flex; justify-content:flex-end; align-items:center; gap:10px; margin:4px 0 14px; flex-wrap:wrap; }
+  .chart-card { padding:22px 24px 18px; }
+  .chart-head { display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; }
+  .chart-head .label { font-weight:700; color:var(--ink2); font-size:15px; }
+  .toggle { display:flex; gap:10px; }
+  .toggle button { background:var(--field); color:var(--ink); border:1.5px solid var(--field-line); border-radius:14px; padding:9px 18px; font-size:16px; }
+  .toggle button.on { background:var(--ink); color:var(--btn-ink); border-color:var(--ink); }
+  #chart { position:relative; margin-top:14px; }
+  #chart svg { display:block; width:100%; overflow:visible; }
+  #chart .tick { font-size:11px; fill:var(--chart-text); }
+  #chart .val { font-size:11px; fill:var(--chart-val); text-anchor:middle; paint-order:stroke; stroke:var(--card); stroke-width:4px; stroke-linejoin:round; }
+  #chart .day { font-size:11px; fill:var(--chart-text); text-anchor:middle; }
+  #tip { position:absolute; pointer-events:none; background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:10px;
+         box-shadow:0 4px 14px rgba(0,0,0,.08); padding:8px 10px; font-size:13px; line-height:1.45; display:none; white-space:nowrap; z-index:2; }
+  #tip .sw { display:inline-block; width:9px; height:9px; border-radius:3px; margin-right:6px; vertical-align:baseline; }
+  .legend { display:flex; gap:22px; align-items:center; flex-wrap:wrap; margin-top:14px; color:var(--ink2); font-size:15px; }
+  .legend .sw { display:inline-block; width:14px; height:14px; border-radius:4px; margin-right:7px; vertical-align:-2px; }
+  .legend .dash { display:inline-block; width:26px; border-top:2px dashed var(--chart-pace); margin-right:8px; vertical-align:middle; }
+  .empty { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--ink3); font-size:14px; }
+  .recent { width:100%; border-collapse:collapse; font-size:14px; }
+  .recent td, .recent th { padding:9px 6px; border-bottom:1px solid var(--line); text-align:left; }
+  .recent th { font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink3); font-weight:500; }
+  .recent td.n, .recent th.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .recent tr:last-child td { border-bottom:0; }
+  .chip { display:inline-flex; align-items:center; gap:6px; }
+  .chip i { width:9px; height:9px; border-radius:3px; display:inline-block; }
+  @media (max-width:520px) { .hide-sm { display:none; } .recent { font-size:13px; } .recent td, .recent th { padding:8px 4px; } .chart-card { padding:16px 14px 14px; } .toggle button { padding:7px 14px; font-size:15px; } }
+  @media (max-width:389px) { .recent { font-size:12px; } .recent td, .recent th { padding:8px 3px; } .recent .chip { gap:4px; } }
+</style>
+
+<div class="dash-top">
+  <a class="btn" href="{{ url_for('blocks_page') }}#add">+ Log a block</a>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="label">Yearly gross</div><div class="v">{{ money0(gross) }}</div>
+    <div class="s">{{ paid_blocks }} paid block{{ 's' if paid_blocks != 1 }} in {{ dash_year }}</div></div>
+  <div class="stat"><div class="label">Yearly net</div><div class="v">{{ money0(net) }}</div>
+    <div class="s">{{ '%.0f'|format(kept) }}% of gross kept</div></div>
+  {% for pp in per_platform %}
+  <div class="stat"><div class="label">{{ pp.name }} net/hr</div>
+    <div class="v">{{ money2(pp.net_hr) if pp.net_hr is not none else '—' }}</div>
+    <div class="s">{{ '%.1f'|format(pp.hours) }} hrs worked</div></div>
+  {% endfor %}
+  <div class="stat"><div class="label">Miles logged</div><div class="v">{{ '{:,.0f}'.format(miles) }}</div>
+    <div class="s">{{ money0(deduction) }} deduction</div></div>
+  <div class="stat"><div class="label">This week</div><div class="v">{{ money0(week.gross) }}</div>
+    <div class="s">{% if week.goal and week.left > 0 %}{{ money0(week.left) }} to {{ money0(week.goal) }} goal{% elif week.goal %}Goal hit &middot; {{ money0(week.gross - week.goal) }} over{% else %}<a href="{{ url_for('settings_page') }}">set a weekly goal</a>{% endif %}</div>
+    {% if week.goal %}<div class="bar"><span style="width:{{ '%.1f'|format(week.pct) }}%"></span></div>{% endif %}</div>
+</div>
+
+<div class="card chart-card">
+  <div class="chart-head">
+    <div class="label">By day &mdash; last 14 days</div>
+    <div class="toggle" role="group" aria-label="Show net or gross">
+      <button type="button" data-mode="net">Net</button>
+      <button type="button" data-mode="gross">Gross</button>
+    </div>
+  </div>
+  <div id="chart"><div id="tip"></div></div>
+  <div class="legend">
+    {% for sr in chart_series %}<span><i class="sw" style="background:var(--p-{{ sr.key }})"></i>{{ sr.name }}</span>
+    {% endfor %}    {% if pace %}<span><i class="dash"></i>Daily pace for goal ({{ money0(pace) }})</span>{% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="chart-head" style="margin-bottom:6px">
+    <div class="label" style="font-weight:700">Recent blocks</div>
+    <a href="{{ url_for('blocks_page') }}" class="muted" style="font-size:14px">All blocks &rarr;</a>
+  </div>
+  {% if latest %}
+  <div style="overflow-x:auto">
+  <table class="recent">
+    <thead><tr><th>Date</th><th>Platform</th><th class="n">Hours</th><th class="n hide-sm">Miles</th><th class="n hide-sm">Gross</th><th class="n">Net</th><th class="n">Net/hr</th></tr></thead>
+    <tbody>
+    {% for b in latest %}
+      <tr><td style="white-space:nowrap">{{ b.date_short }}</td>
+        <td><span class="chip"><i style="background:var(--p-{{ b.platform }})"></i>{{ b.platform_name }}</span></td>
+        <td class="n">{{ '%.1f'|format(b.hours) }}</td><td class="n hide-sm">{{ '%.1f'|format(b.miles) }}</td>
+        <td class="n hide-sm">{{ money2(b.gross) }}</td><td class="n">{{ money2(b.net) }}</td>
+        <td class="n">{{ money2(b.net_hr) if b.net_hr is not none else '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="muted">No blocks yet. <a href="{{ url_for('blocks_page') }}">Log your first one</a>, or upload a screenshot.</p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const days = {{ chart_days|tojson }};
+  const pace = {{ pace|tojson }};
+  const SERIES = {{ chart_series|tojson }};
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  let COLORS = {};
+  const box = document.getElementById('chart'), tip = document.getElementById('tip');
+  let mode = 'gross';
+  try { mode = localStorage.getItem('chartMode') || 'gross'; } catch (e) {}
+
+  const fmt0 = v => (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(undefined, {maximumFractionDigits: 0});
+  const fmt2 = v => (v < 0 ? '-$' : '$') + Math.abs(v).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+  const niceStep = raw => { const p = Math.pow(10, Math.floor(Math.log10(raw))); const n = raw / p;
+                            return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p; };
+  const topRounded = (x, y, w, h, r) => { r = Math.min(r, h, w / 2);
+    return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; };
+  const el = (tag, attrs, text) => { const n = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]); if (text !== undefined) n.textContent = text; return n; };
+
+  function draw() {
+    box.querySelectorAll('svg, .empty').forEach(n => n.remove());
+    COLORS = { grid: css('--chart-grid'), axis: css('--chart-axis'), pace: css('--chart-pace') };
+    SERIES.forEach(sr => COLORS[sr.key] = css('--p-' + sr.key));
+    document.querySelectorAll('.toggle button').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+    const W = box.clientWidth, H = W < 520 ? 250 : 320;
+    const m = { l: 44, r: 6, t: 26, b: 40 }, pw = W - m.l - m.r, ph = H - m.t - m.b;
+    const vals = days.map(d => SERIES.map(sr => Math.max(d[sr.key][mode], 0)));
+    const sums = vals.map(v => v.reduce((a, b) => a + b, 0));
+    const top = Math.max(pace || 0, ...sums, 1);
+    const step = niceStep(top / 4), yMax = Math.ceil(top * 1.08 / step) * step;
+    const y = v => m.t + ph - v / yMax * ph;
+    const svg = el('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img',
+                            'aria-label': `${mode} earnings per day for the last 14 days, stacked by app: ${SERIES.map(s => s.name).join(', ')}` });
+
+    for (let v = 0; v <= yMax + 1e-9; v += step) {
+      svg.append(el('line', { x1: m.l, x2: W - m.r, y1: y(v), y2: y(v), stroke: COLORS.grid, 'stroke-width': 1 }));
+      svg.append(el('text', { x: m.l - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'tick' }, fmt0(v)));
+    }
+    const slot = pw / days.length, bw = Math.min(48, slot * 0.66), everyDay = slot >= 56;
+    const tr = el('g'), labels = [];
+    days.forEach((d, i) => {
+      const cx = m.l + slot * i + slot / 2, x = cx - bw / 2;
+      const segs = SERIES.map((sr, j) => ({ key: sr.key, h: vals[i][j] / yMax * ph })).filter(sg => sg.h > 0);
+      let base = y(0);
+      segs.forEach((sg, j) => {
+        const isTop = j === segs.length - 1, ytop = base - sg.h;
+        svg.append(el('path', { d: isTop ? topRounded(x, ytop, bw, sg.h, 4) : `M${x},${base}V${ytop}H${x + bw}V${base}Z`, fill: COLORS[sg.key] }));
+        base = ytop - (isTop ? 0 : 2);
+      });
+      const barTop = base;
+      const tot = SERIES.reduce((a, sr) => a + d[sr.key][mode], 0);
+      if (segs.length) {
+        const txt = Math.round(tot).toLocaleString(), ly = barTop - 7, half = txt.length * 3.4 + 2;
+        const prev = labels[labels.length - 1];
+        if (!prev || cx - half > prev.x + prev.half || Math.abs(ly - prev.y) > 13) {
+          svg.append(el('text', { x: cx, y: ly, class: 'val' }, txt)); labels.push({ x: cx, y: ly, half });
+        }
+      }
+      if (everyDay || i % 2 === (days.length - 1) % 2) {
+        svg.append(el('text', { x: cx, y: H - m.b + 16, class: 'day' }, d.dow));
+        svg.append(el('text', { x: cx, y: H - m.b + 30, class: 'day' }, d.md));
+      }
+      const hit = el('rect', { x: m.l + slot * i, y: m.t, width: slot, height: ph, fill: 'transparent' });
+      const show = () => {
+        const rows = SERIES.filter(sr => d[sr.key].gross || d[sr.key].hours).reverse().map(sr => { const v = d[sr.key];
+          return `<span class="sw" style="background:${COLORS[sr.key]}"></span>${sr.name} ${fmt2(v[mode])}${v.hours ? ' &middot; ' + v.hours + ' h' : ''}<br>`; });
+        tip.innerHTML = `<b>${d.label}</b><br>` + (rows.join('') || '<span class="muted">No blocks</span><br>') +
+          `Total ${mode}: <b>${fmt2(tot)}</b>`;
+        tip.style.display = 'block';
+        const left = Math.min(Math.max(cx - tip.offsetWidth / 2, 0), W - tip.offsetWidth);
+        tip.style.left = left + 'px';
+        tip.style.top = Math.max(barTop - tip.offsetHeight - 22, 0) + 'px';
+      };
+      hit.addEventListener('mouseenter', show);
+      hit.addEventListener('touchstart', show, { passive: true });
+      hit.addEventListener('mouseleave', () => tip.style.display = 'none');
+      tr.append(hit);
+    });
+    svg.append(el('line', { x1: m.l, x2: W - m.r, y1: y(0), y2: y(0), stroke: COLORS.axis, 'stroke-width': 1 }));
+    if (pace > 0) svg.append(el('line', { x1: m.l, x2: W - m.r, y1: y(pace), y2: y(pace), stroke: COLORS.pace,
+                                          'stroke-width': 1.5, 'stroke-dasharray': '5 4' }));
+    svg.append(tr);
+    box.prepend(svg);
+    if (sums.every(v => v === 0)) {
+      const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No blocks in the last 14 days'; box.append(e);
+    }
+  }
+
+  document.querySelectorAll('.toggle button').forEach(b => b.addEventListener('click', () => {
+    mode = b.dataset.mode; try { localStorage.setItem('chartMode', mode); } catch (e) {} tip.style.display = 'none'; draw();
+  }));
+  document.addEventListener('touchstart', e => { if (!box.contains(e.target)) tip.style.display = 'none'; }, { passive: true });
+  let t; window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(draw, 120); });
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+  draw();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block content %}
+<style>
+  .auth-wrap { min-height:70vh; display:flex; align-items:center; justify-content:center; padding:10px 0; }
+  .auth { width:100%; max-width:400px; }
+  .auth .mark { width:44px; height:44px; margin-bottom:10px; }
+  .auth .mark svg { width:44px; height:44px; display:block; }
+  .auth h2 { margin:0 0 4px; font-size:22px; }
+  .auth .sub { color:var(--ink3); font-size:14px; }
+  .auth label { margin-top:14px; }
+  .auth input[type=text], .auth input[type=password], .auth input[type=email] { width:100%; }
+  .auth .err { color:var(--danger); font-size:14px; margin:12px 0 0; }
+  .auth .remember { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--ink2); margin:14px 0 18px; }
+  .auth .remember input { width:auto; margin:0; }
+  .auth button[type=submit] { width:100%; padding:11px; font-size:15px; margin-top:18px; }
+  .auth .links { margin-top:16px; font-size:14px; text-align:center; color:var(--ink3); }
+  .auth .links a { color:var(--ink2); }
+  .auth .code { font-size:24px; letter-spacing:.3em; text-align:center; font-variant-numeric:tabular-nums; }
+</style>
+<div class="auth-wrap">
+  <div class="card auth">
+    <div class="mark">{{ logo_svg|safe }}</div>
+    {% block auth %}{% endblock %}
+  </div>
+</div>
+{% endblock %}

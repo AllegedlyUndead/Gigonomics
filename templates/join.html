@@ -1,0 +1,17 @@
+{% extends "auth_base.html" %}
+{% block title %}Join - Gigonomics{% endblock %}
+{% block auth %}
+{% if problem %}
+  <h2>Invite link problem</h2>
+  <p class="err">{{ problem }}</p>
+  <div class="links"><a href="{{ url_for('login') }}">Already have an account? Sign in</a></div>
+{% else %}
+<form method="post">
+  <h2>Join Gigonomics</h2>
+  <div class="sub">You've been invited{% if note %} ({{ note }}){% endif %}. Track your gig earnings, miles and deductions &mdash; your data is private to you.</div>
+  {% if error %}<p class="err" role="alert">{{ error }}</p>{% endif %}
+  {% set name_label, email_hint = 'Pick a username', 'so you can reset a forgotten password' if can_email else 'optional' %}{% include "_account_fields.html" %}
+  <button type="submit">Create my account</button>
+</form>
+{% endif %}
+{% endblock %}
