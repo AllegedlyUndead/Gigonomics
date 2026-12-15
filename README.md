@@ -33,6 +33,7 @@
 - [Install](#install)
   - [Try it on a Windows PC](#try-it-on-a-windows-pc)
   - [Run it on Unraid](#run-it-on-unraid)
+  - [Automatic Docker image](#automatic-docker-image-github-actions)
   - [Environment variables](#environment-variables)
 - [Security and privacy](#security-and-privacy)
 - [Locked out?](#locked-out)
@@ -278,7 +279,58 @@ and only after you've created your admin account (step 6). As a safety net, if a
 is opened from outside your network, the setup page asks for the code in `data/setup-code.txt` (a file only someone
 with access to your server can read), so a stranger who finds the address first still can't claim the admin account.
 
-A `Dockerfile` is included too, if you'd rather build a ready-made image (faster starts, no internet needed at start).
+A `Dockerfile` is included too. GitHub can build a ready-made image from it automatically, which starts in seconds and
+doesn't need internet at start (see below).
+
+### Automatic Docker image (GitHub Actions)
+
+`.github/workflows/docker.yml` builds the image, starts it to check it works, and pushes it to Docker Hub.
+It runs whenever you push a change to the app's code (not for README-only changes), when you tag a version,
+or when you press **Run workflow** on the Actions tab.
+
+**One-time setup**
+
+1. On Docker Hub: **Account settings → Personal access tokens → Generate new token**, with **Read & Write** access. Copy it.
+2. On GitHub, in your repository: **Settings → Secrets and variables → Actions**.
+   - **Variables** tab → New repository variable: name `DOCKERHUB_USERNAME`, value your Docker Hub username.
+   - **Secrets** tab → New repository secret: name `DOCKERHUB_TOKEN`, value the token from step 1.
+3. Push to `main`. The run appears on the **Actions** tab, and when it's green the image is at
+   `docker.io/YOURNAME/gigonomics`. The repository is created on Docker Hub automatically the first time.
+
+**Tags it publishes**
+
+| When | Tags |
+|---|---|
+| Push to `main` | `latest`, and `sha-abc1234` (that exact commit) |
+| You tag a version, e.g. `git tag v1.2.0 && git push origin v1.2.0` | `1.2.0` and `1.2` |
+| Pull request | builds and tests only, nothing is published |
+
+**Using the published image on Unraid**
+
+Change your stack's compose file to this, with your details filled in. Your data stays where it is, because the
+`data` folder is mounted at the same place:
+
+```yaml
+services:
+  gigonomics:
+    image: YOURNAME/gigonomics:latest
+    container_name: gigonomics
+    ports:
+      - "8095:8080"
+    environment:
+      - SECRET_KEY=change-this-to-something-random
+      - TZ=America/Chicago
+    volumes:
+      - /mnt/user/appdata/gigonomics/data:/data
+    labels:
+      net.unraid.docker.webui: "http://[IP]:[PORT:8080]/"
+      net.unraid.docker.icon: "https://raw.githubusercontent.com/YOURNAME/gigonomics/main/static/icon.png"
+    restart: unless-stopped
+```
+
+Keep the same `SECRET_KEY` you use now so nobody gets signed out. To update after a new build, use
+**Update Stack** in Compose Manager (it pulls the new image and restarts). With the image, the app's code
+no longer needs to be copied to the server; only the `data` folder lives there.
 
 ### Environment variables
 
@@ -320,7 +372,8 @@ gigonomics/
 ├── ocr.py               screenshot reading (Tesseract)
 ├── requirements.txt     flask, openpyxl, waitress, pytesseract, Pillow
 ├── docker-compose.yml   Unraid / Compose Manager stack
-├── Dockerfile           optional pre-built image
+├── Dockerfile           the ready-made image
+├── .github/workflows/   builds and publishes the image to Docker Hub
 ├── templates/           pages
 ├── static/              icons and web-app manifest
 └── docs/images/         screenshots for this page (computer and phone)

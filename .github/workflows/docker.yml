@@ -1,0 +1,122 @@
+name: Build and publish Docker image
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths:
+      - app.py
+      - ocr.py
+      - requirements.txt
+      - Dockerfile
+      - .dockerignore
+      - templates/**
+      - static/**
+      - .github/workflows/docker.yml
+  pull_request:
+    paths:
+      - app.py
+      - ocr.py
+      - requirements.txt
+      - Dockerfile
+      - .dockerignore
+      - templates/**
+      - static/**
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE: docker.io/${{ vars.DOCKERHUB_USERNAME }}/gigonomics
+  PUBLISH: ${{ github.event_name != 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Docker Hub settings
+        if: env.PUBLISH == 'true'
+        env:
+          HAS_USER: ${{ vars.DOCKERHUB_USERNAME != '' }}
+          HAS_TOKEN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
+        run: |
+          if [ "$HAS_USER" != "true" ] || [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Add the DOCKERHUB_USERNAME variable and the DOCKERHUB_TOKEN secret under Settings > Secrets and variables > Actions (see README)."
+            exit 1
+          fi
+
+      - name: Check out the code
+        uses: actions/checkout@v6
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Work out image tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ vars.DOCKERHUB_USERNAME != '' && env.IMAGE || 'gigonomics' }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short
+
+      - name: Build the image for testing
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: gigonomics:test
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Test the image
+        run: |
+          docker run --rm gigonomics:test python -c "import ocr, sys; sys.exit(0 if ocr.ocr_available() else 'Tesseract missing')"
+          docker run -d --name smoke -p 8080:8080 gigonomics:test
+          for i in $(seq 1 30); do
+            if curl -fsSL -o page.html http://127.0.0.1:8080/login; then break; fi
+            sleep 1
+          done
+          grep -q "Welcome to Gigonomics" page.html || { docker logs smoke; echo "::error::The app didn't start"; exit 1; }
+          echo "App started and served the setup page."
+          docker rm -f smoke
+
+      - name: Log in to Docker Hub
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v4
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push to Docker Hub
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+
+      - name: Summary
+        if: env.PUBLISH == 'true'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          {
+            echo "### Published to Docker Hub"
+            echo '```'
+            echo "$TAGS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
