@@ -26,15 +26,83 @@
   .recent th { font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink3); font-weight:500; }
   .recent td.n, .recent th.n { text-align:right; font-variant-numeric:tabular-nums; }
   .recent tr:last-child td { border-bottom:0; }
+  .timer { display:flex; align-items:center; gap:14px 18px; flex-wrap:wrap; margin-bottom:18px; padding:16px 18px; }
+  .timer .label { margin-bottom:2px; }
+  .timer form { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin:0; }
+  .timer .grow { flex:1 1 260px; display:flex; align-items:center; gap:12px; min-width:0; }
+  .timer select, .timer input { min-width:0; }
+  .timer input[type=number] { width:230px; }
+  .timer .t-dot { width:12px; height:12px; border-radius:4px; flex:none; }
+  .timer .t-clock { font-size:30px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:-.01em; line-height:1.15; }
+  .timer .t-sub { color:var(--ink2); font-size:14px; }
+  .timer.running { border-color:var(--ink); }
+  .timer .t-warn { flex-basis:100%; font-size:13px; margin:0; }
+  .linkbtn { background:none; border:0; color:var(--ink3); padding:6px 4px; font-size:14px; text-decoration:underline; cursor:pointer; }
+  .linkbtn:hover { color:var(--ink); background:none; }
   .chip { display:inline-flex; align-items:center; gap:6px; }
   .chip i { width:9px; height:9px; border-radius:3px; display:inline-block; }
+  @media (max-width:560px) {
+    .timer form { width:100%; }
+    .timer select, .timer input[type=number], .timer form button:not(.linkbtn) { flex:1 1 100%; width:100%; }
+    .timer .start-form button { min-height:48px; font-size:16px; }
+    .timer form.end-form button { min-height:48px; font-size:16px; }
+  }
   @media (max-width:520px) { .hide-sm { display:none; } .recent { font-size:13px; } .recent td, .recent th { padding:8px 4px; } .chart-card { padding:16px 14px 14px; } .toggle button { padding:7px 14px; font-size:15px; } }
   @media (max-width:389px) { .recent { font-size:12px; } .recent td, .recent th { padding:8px 3px; } .recent .chip { gap:4px; } }
 </style>
 
 <div class="dash-top">
-  <a class="btn" href="{{ url_for('blocks_page') }}#add">+ Log a block</a>
+  <a class="btn{{ ' secondary' if timer }}" href="{{ url_for('blocks_page') }}#add">+ Log a block</a>
 </div>
+
+{% if timer and not timer.ended_at %}
+<div class="card timer running">
+  <div class="grow">
+    <span class="t-dot" style="background:{{ timer.color }}"></span>
+    <div>
+      <div class="label">{{ timer.platform_name }} block in progress</div>
+      <div class="t-clock" id="tClock" data-elapsed="{{ timer.elapsed }}">&nbsp;</div>
+      <div class="t-sub">Started {{ timer.start.strftime('%a ') if timer.start.date() != timer.end.date() }}{{ clock(timer.start) }}{% if timer.start_odo is not none %} &middot; odometer {{ '{:,.1f}'.format(timer.start_odo) }}{% endif %}</div>
+    </div>
+  </div>
+  <form method="post" action="{{ url_for('timer_end') }}" class="end-form">
+    <input type="number" name="end_odo" step="0.1" min="0" inputmode="decimal" placeholder="End odometer (optional)" aria-label="End odometer">
+    <button type="submit">End block</button>
+  </form>
+  <form method="post" action="{{ url_for('timer_cancel') }}" onsubmit="return confirm('Discard this timer? Nothing will be saved.')">
+    <button type="submit" class="linkbtn">Cancel</button>
+  </form>
+  {% if timer.long %}<p class="t-warn warn">This has been running a long time. If you forgot to end it, cancel it and log the block by hand.</p>{% endif %}
+</div>
+{% elif timer %}
+<div class="card timer">
+  <div class="grow">
+    <span class="t-dot" style="background:{{ timer.color }}"></span>
+    <div>
+      <div class="label">Finish logging your block</div>
+      <div class="t-sub">{{ timer.platform_name }} &middot; {{ clock(timer.start) }} &ndash; {{ clock(timer.end) }}
+        ({{ timer.elapsed // 3600 }} h {{ '%02d'|format(timer.elapsed % 3600 // 60) }} m). Add the pay to save it.</div>
+    </div>
+  </div>
+  <form method="get" action="{{ url_for('blocks_page') }}">
+    <input type="hidden" name="timer" value="1">
+    <button type="submit">Finish logging</button>
+  </form>
+  <form method="post" action="{{ url_for('timer_cancel') }}" onsubmit="return confirm('Discard this block? Nothing will be saved.')">
+    <button type="submit" class="linkbtn">Discard</button>
+  </form>
+</div>
+{% elif timer_on %}
+<div class="card timer">
+  <div class="label" style="flex-basis:100%;margin:0">Start a block</div>
+  <form method="post" action="{{ url_for('timer_start') }}" class="start-form">
+    <select name="platform" aria-label="Gig app">{% for p in platforms %}<option value="{{ p }}" {{ 'selected' if p == start_platform }}>{{ platform_list_names[p] }}</option>{% endfor %}</select>
+    <input type="number" name="start_odo" id="startOdo" step="0.1" min="0" inputmode="decimal" aria-label="Start odometer"
+      placeholder="{{ 'Odometer (' ~ '{:,.0f}'.format(last_odo) ~ ' last)' if last_odo is not none else 'Start odometer (optional)' }}">
+    <button type="submit">&#9654;&nbsp; Start block</button>
+  </form>
+</div>
+{% endif %}
 
 <div class="stats">
   <div class="stat"><div class="label">Yearly gross</div><div class="v">{{ money0(gross) }}</div>
@@ -96,6 +164,21 @@
 
 {% block scripts %}
 <script>
+(function () {
+  const c = document.getElementById('tClock');
+  if (c) {
+    const base = Number(c.dataset.elapsed) || 0, loaded = Date.now();
+    const tick = () => {
+      const t = base + Math.floor((Date.now() - loaded) / 1000);
+      const h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), sec = t % 60;
+      c.textContent = h + ':' + String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+    };
+    tick(); setInterval(tick, 1000);
+  }
+  const odo = document.getElementById('startOdo'), last = {{ last_odo|tojson }};
+  if (odo && last !== null) odo.addEventListener('focus', () => { if (odo.value === '') { odo.value = last; odo.select(); } });
+})();
+
 (function () {
   const days = {{ chart_days|tojson }};
   const pace = {{ pace|tojson }};

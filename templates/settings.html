@@ -27,14 +27,27 @@
   .manage-box { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
   .del-user { display:flex; gap:6px; } .del-user input { width:190px; }
   @media (max-width:520px) { .row-item > div:first-child { flex-basis:100%; } }
+  .js .sec > .sec-head { display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; -webkit-user-select:none; margin:0; }
+  .js .sec:not(.collapsed) > .sec-head { margin-bottom:14px; }
+  .js .sec:not(.collapsed) > .sec-head::after { margin-left:auto; }
+  .js .sec > .sec-head::after { content:""; flex:none; width:8px; height:8px; margin:0 4px 3px 2px; border-right:2px solid var(--ink3); border-bottom:2px solid var(--ink3); transform:rotate(45deg); transition:transform .15s; }
+  .js .sec.collapsed > .sec-head::after { transform:rotate(-45deg); margin-bottom:0; }
+  .js .sec > .sec-head:focus-visible { outline:2px solid var(--ink); outline-offset:6px; border-radius:6px; }
+  .sec-sum { margin-left:auto; min-width:0; font-size:13px; font-weight:400; letter-spacing:0; text-transform:none; color:var(--ink3);
+             white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sec-head .badge { flex:none; }
+  html:not(.js) .sec-sum, .js .sec:not(.collapsed) .sec-sum { display:none; }
+  .js .sec.collapsed > :not(.sec-head) { display:none !important; }
+  .js .sec.collapsed { padding-top:16px; padding-bottom:16px; }
   .seg { display:inline-flex; gap:8px; flex-wrap:wrap; }
   .seg button { background:var(--field); color:var(--ink); border:1.5px solid var(--field-line); border-radius:14px; padding:9px 18px; font-size:15px; }
   .seg button:hover { background:var(--hover); border-color:var(--field-line); }
   .seg button.on { background:var(--ink); color:var(--btn-ink); border-color:var(--ink); }
 </style>
 
-<form class="card" method="post" action="{{ url_for('set_theme') }}" id="themeForm">
-  <h2>Appearance</h2>
+{% set theme_names = {'light': 'Light', 'dark': 'Dark', 'auto': 'Match device'} %}
+<form class="card sec collapsed" data-sec="appearance" method="post" action="{{ url_for('set_theme') }}" id="themeForm">
+  <h2 class="sec-head">Appearance <span class="sec-sum" id="themeSum">{{ theme_names[theme] }}</span></h2>
   <div class="seg" role="group" aria-label="Theme">
     {% for val, name in [('light', 'Light'), ('dark', 'Dark'), ('auto', 'Match device')] %}
     <button type="submit" name="theme" value="{{ val }}" class="{{ 'on' if theme == val }}">{{ name }}</button>
@@ -43,9 +56,9 @@
   <p class="hint">"Match device" follows your phone or computer's light/dark setting. Saved on the server, so it applies on every device.</p>
 </form>
 
-<form class="card" method="post">
+<form class="card sec collapsed" data-sec="apps" id="apps" method="post">
   <input type="hidden" name="form" value="platforms">
-  <h2>Gig apps</h2>
+  <h2 class="sec-head">Gig apps <span class="sec-sum">{{ platform_list|selectattr('0', 'in', enabled)|map(attribute='2')|join(', ') }}</span></h2>
   <p class="hint" style="margin-top:-6px">Tick the apps you drive for. Only these show in the platform drop-down and on the dashboard. Blocks you've already logged keep their app even if you untick it.</p>
   <div class="apps">
     {% for k, full, short, cl, cd in platform_list %}
@@ -56,9 +69,10 @@
   <div style="margin-top:14px"><button type="submit">Save apps</button></div>
 </form>
 
-<form class="card" method="post">
+<form class="card sec" data-sec="earnings" id="earnings" method="post">
   <input type="hidden" name="form" value="general">
-  <h2>Gas &amp; net pay</h2>
+  <h2 class="sec-head">Earnings <span class="sec-sum">{{ s.mpg }} MPG &middot; ${{ s.gas_price }}/gal &middot; ${{ s.weekly_goal }}/week goal</span></h2>
+  <h3 style="margin-top:0">Gas &amp; net pay</h3>
   <div class="fgrid">
     <div><label>Your car's MPG</label><input type="number" name="mpg" step="0.1" min="1" value="{{ s.mpg }}">
       <div class="hint">Real-world, mixed driving</div></div>
@@ -67,14 +81,18 @@
   </div>
   <p class="hint">Net = gross pay &minus; (miles &divide; MPG &times; gas price). Changing these recalculates every block.</p>
 
-  <h2 style="margin-top:22px">Goal</h2>
+  <h3 style="margin-top:22px">Weekly goal</h3>
   <div class="fgrid">
     <div><label>Weekly goal ($)</label><input type="number" name="weekly_goal" step="1" min="0" value="{{ s.weekly_goal }}"></div>
     <div><label>Work days per week</label><input type="number" name="work_days" step="1" min="1" max="7" value="{{ s.work_days }}"></div>
   </div>
   <p class="hint">The dashed "daily pace" line on the dashboard is weekly goal &divide; work days. Set the goal to 0 to hide it.</p>
+  <div style="margin-top:16px"><button type="submit">Save earnings</button></div>
+</form>
 
-  <h2 style="margin-top:22px">Dashboard year</h2>
+<form class="card sec" data-sec="dashboard" method="post" id="dashboard">
+  <input type="hidden" name="form" value="dashboard">
+  <h2 class="sec-head">Dashboard <span class="sec-sum">{{ 'Current year' if dashboard_year == 'current' else dashboard_year }} &middot; timer {{ 'on' if block_timer else 'off' }}</span></h2>
   <div class="fgrid">
     <div><label>Show totals for</label>
       <select name="dashboard_year" style="width:100%">
@@ -84,11 +102,17 @@
   </div>
   <p class="hint">The dashboard's yearly totals (gross, net, net/hr, miles and deduction) count Jan 1 &ndash; Dec 31 of this year.
     "Current year" switches over by itself on January 1.</p>
-  <div style="margin-top:16px"><button type="submit">Save settings</button></div>
+
+  <h3 style="margin-top:22px">Block timer</h3>
+  <label class="app" style="max-width:440px"><input type="checkbox" name="block_timer" value="1" {{ 'checked' if block_timer }}>
+    Show Start / End block buttons on the dashboard</label>
+  <p class="hint">Tap Start when a block begins and End when it's done, and the times and miles fill themselves in.
+    Leave it off to keep the dashboard simpler; logging blocks afterwards works the same either way.</p>
+  <div style="margin-top:16px"><button type="submit">Save dashboard</button></div>
 </form>
 
-<div class="card" id="account">
-  <h2>Your account</h2>
+<div class="card sec{{ '' if me.must_change else ' collapsed' }}" data-sec="account" id="account"{% if me.must_change %} data-force="open"{% endif %}>
+  <h2 class="sec-head">Your account <span class="sec-sum">{{ me.username }}{% if me.email %} &middot; {{ me.email }}{% else %} &middot; no email{% endif %}</span></h2>
   {% if me.must_change %}<p class="warn" style="margin:-4px 0 12px"><b>Choose a new password</b> to keep using Gigonomics &mdash; your password was reset.</p>{% endif %}
   <form method="post" class="fgrid">
     <input type="hidden" name="form" value="account">
@@ -114,8 +138,9 @@
 </div>
 
 {% if me.is_admin %}
-<div class="card" id="users">
-  <h2>People <span class="badge">Admin</span></h2>
+{% set open_links = invites|selectattr('used_by', 'none')|selectattr('expires_at', 'gt', now_iso)|list %}
+<div class="card sec collapsed" data-sec="users" id="users">
+  <h2 class="sec-head">People <span class="badge">Admin</span> <span class="sec-sum">{{ users|length }} account{{ 's' if users|length != 1 }}{% if open_links %} &middot; {{ open_links|length }} invite link{{ 's' if open_links|length != 1 }} open{% endif %}</span></h2>
   <p class="hint" style="margin-top:-6px">Invite friends with a one-time link. Each person only ever sees their own data &mdash; you can manage accounts here, but there's no way to view anyone else's blocks, miles or bills.</p>
 
   <form method="post" class="entry" style="margin:12px 0 6px">
@@ -178,8 +203,8 @@
   <p class="hint">A temporary password makes them choose a new one at their next sign-in, and they're told you reset it. If they have an email and email is set up below, "Email them a reset code" lets them reset it without you ever knowing a password.</p>
 </div>
 
-<div class="card" id="email">
-  <h2>Email for password resets <span class="badge">Admin</span></h2>
+<div class="card sec collapsed" data-sec="email" id="email">
+  <h2 class="sec-head">Email for password resets <span class="badge">Admin</span> <span class="sec-sum">{{ 'Set up' if smtp_ready else 'Not set up' }}</span></h2>
   <p class="hint" style="margin-top:-6px">So people can reset a forgotten password themselves. For Gmail: host <code>smtp.gmail.com</code>, port <code>587</code>, STARTTLS, your Gmail address, and an <b>app password</b> (Google Account &rarr; Security &rarr; App passwords) &mdash; not your normal password.</p>
   <form method="post" class="fgrid" style="margin-top:12px" autocomplete="off">
     <input type="hidden" name="form" value="smtp">
@@ -199,8 +224,9 @@
   </form>
 </div>
 
-<div class="card" id="rates">
-  <h2>IRS standard mileage rates <span class="badge">Admin</span></h2>
+{% set newest = (rates|dictsort(reverse=true)|first) if rates else none %}
+<div class="card sec collapsed" data-sec="rates" id="rates">
+  <h2 class="sec-head">IRS standard mileage rates <span class="badge">Admin</span> <span class="sec-sum">{% if newest %}{{ newest[0] }}: ${{ '%.3f'|format(newest[1].business) if newest[1].business is defined else '—' }}/mi{% endif %}</span></h2>
   <p class="hint" style="margin-top:-6px">Shared by everyone. The IRS publishes new rates each year, usually in December. Add or change a year below and every trip in that year recalculates.</p>
   <div class="sheet-wrap" style="max-width:720px;margin:12px 0 16px">
   <table class="sheet">
@@ -221,8 +247,8 @@
   <p class="hint">Enter dollars (0.725) or cents (72.5). Blank fields are left unchanged. Check irs.gov ("standard mileage rates") for the official numbers.</p>
 </div>
 
-<div class="card">
-  <h2>Screenshot reading <span class="badge">Admin</span></h2>
+<div class="card sec collapsed" data-sec="ocr" id="ocr">
+  <h2 class="sec-head">Screenshot reading <span class="badge">Admin</span> <span class="sec-sum">{{ 'Working' if ocr_ready else 'Not installed' }}</span></h2>
   {% if ocr_ready %}<p style="margin:0">&#10003; Tesseract OCR is installed and working.</p>
   {% else %}<p class="warn" style="margin:0">Tesseract OCR isn't installed, so screenshots are saved but not read. See the README for setup.</p>{% endif %}
 </div>
@@ -231,6 +257,28 @@
 
 {% block scripts %}
 <script>
+(function () {
+  const KEY = 'gigonomics.settings.open';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+  const target = location.hash ? document.getElementById(decodeURIComponent(location.hash.slice(1))) : null;
+  document.querySelectorAll('.sec').forEach(card => {
+    const h = card.querySelector(':scope > .sec-head'), key = card.dataset.sec;
+    if (key in saved && card.dataset.force !== 'open') card.classList.toggle('collapsed', !saved[key]);
+    if (target && (card === target || card.contains(target))) card.classList.remove('collapsed');
+    h.setAttribute('role', 'button'); h.tabIndex = 0;
+    const sync = () => h.setAttribute('aria-expanded', String(!card.classList.contains('collapsed')));
+    const toggle = () => {
+      card.classList.toggle('collapsed'); sync();
+      saved[key] = !card.classList.contains('collapsed');
+      try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {}
+    };
+    sync();
+    h.addEventListener('click', e => { if (!e.target.closest('a, button, input, select')) toggle(); });
+    h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+  });
+  if (target) target.scrollIntoView();
+})();
 document.querySelectorAll('button.copy').forEach(b => b.addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(b.dataset.link); b.textContent = 'Copied!'; }
   catch (e) { const box = b.parentElement.querySelector('.linkbox'); box.select(); document.execCommand('copy'); b.textContent = 'Copied!'; }
@@ -240,6 +288,7 @@ document.querySelectorAll('#themeForm button').forEach(b => b.addEventListener('
   e.preventDefault();
   document.documentElement.dataset.theme = b.value;
   document.querySelectorAll('#themeForm button').forEach(x => x.classList.toggle('on', x === b));
+  document.getElementById('themeSum').textContent = b.textContent;
   fetch('{{ url_for('set_theme') }}', { method: 'POST', headers: { 'X-Requested-With': 'fetch' },
                                        body: new URLSearchParams({ theme: b.value }) });
 }));

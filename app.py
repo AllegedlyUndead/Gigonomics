@@ -76,6 +76,7 @@ DEFAULT_SETTINGS = {
     "phone_provider": "",
     "theme": "auto",
     "platforms": "flex,spark",
+    "block_timer": "0",
 }
 THEMES = ("light", "dark", "auto")
 SERVER_SETTINGS = ("smtp_host", "smtp_port", "smtp_security", "smtp_user", "smtp_password", "smtp_from")
@@ -221,6 +222,14 @@ def init_db():
             notes        TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS ix_expenses_user ON expenses(user_id, exp_date);
+        CREATE TABLE IF NOT EXISTS timers (
+            user_id    INTEGER PRIMARY KEY,
+            platform   TEXT NOT NULL,
+            started_at TEXT NOT NULL,
+            start_odo  REAL,
+            ended_at   TEXT,
+            end_odo    REAL
+        );
         CREATE TABLE IF NOT EXISTS reset_codes (
             user_id    INTEGER PRIMARY KEY,
             code_hash  TEXT NOT NULL,
@@ -1078,7 +1087,10 @@ def dashboard():
         pace=round(weekly_goal / work_days, 2) if weekly_goal else 0,
         chart_days=days, chart_series=series,
         latest=block_rows(order="work_date DESC, start_time DESC, id DESC LIMIT 6"),
-        year=today.year,
+        timer=get_timer(), timer_on=get_setting("block_timer") == "1", clock=clock,
+        platforms=enabled_platforms(), start_platform=default_platform(),
+        platform_list_names=PLATFORM_NAMES,
+        last_odo=last_end_odo(),
     )
 
 
@@ -1092,7 +1104,110 @@ def blocks_page():
                            platforms=enabled_platforms(), all_platforms=PLATFORMS, platform_names=PLATFORM_NAMES,
                            today=date.today().isoformat(),
                            ocr_ready=ocr.ocr_available(), mpg=num_setting("mpg"), gas_price=num_setting("gas_price"),
-                           last_odo=last_end_odo())
+                           last_odo=last_end_odo(), prefill=timer_prefill())
+
+
+def get_timer():
+    r = get_db().execute("SELECT * FROM timers WHERE user_id=?", (uid(),)).fetchone()
+    if not r:
+        return None
+    t = dict(r)
+    start = datetime.fromisoformat(t["started_at"])
+    end = datetime.fromisoformat(t["ended_at"]) if t["ended_at"] else datetime.now()
+    t.update(start=start, end=end, elapsed=max(int((end - start).total_seconds()), 0),
+             platform_name=platform_name(t["platform"]), color=f"var(--p-{t['platform']})",
+             long=(end - start) > timedelta(hours=16))
+    return t
+
+
+def clock(dt):
+    return dt.strftime("%I:%M %p").lstrip("0")
+
+
+def default_platform():
+    enabled = enabled_platforms()
+    r = get_db().execute("SELECT platform FROM blocks WHERE user_id=? ORDER BY work_date DESC, id DESC LIMIT 1",
+                         (uid(),)).fetchone()
+    return r["platform"] if r and r["platform"] in enabled else enabled[0]
+
+
+def timer_odo(field):
+    v = (request.form.get(field) or "").strip()
+    if not v:
+        return None
+    n = to_float(v)
+    if n is None or n < 0:
+        raise ValueError
+    return n
+
+
+@app.post("/timer/start")
+def timer_start():
+    db = get_db()
+    if get_setting("block_timer") != "1":
+        flash("The block timer is off - turn it on in Settings.")
+        return redirect(url_for("dashboard"))
+    if db.execute("SELECT 1 FROM timers WHERE user_id=?", (uid(),)).fetchone():
+        flash("A block is already going - end or cancel it first.")
+        return redirect(url_for("dashboard"))
+    platform = request.form.get("platform")
+    if platform not in PLATFORMS:
+        platform = default_platform()
+    try:
+        start_odo = timer_odo("start_odo")
+    except ValueError:
+        flash("Couldn't read that odometer reading.")
+        return redirect(url_for("dashboard"))
+    db.execute("INSERT INTO timers (user_id, platform, started_at, start_odo) VALUES (?,?,?,?)",
+               (uid(), platform, datetime.now().isoformat(timespec="seconds"), start_odo))
+    db.commit()
+    return redirect(url_for("dashboard"))
+
+
+@app.post("/timer/end")
+def timer_end():
+    t = get_timer()
+    if not t or t["ended_at"]:
+        return redirect(url_for("blocks_page", timer=1) + "#add" if t else url_for("dashboard"))
+    try:
+        end_odo = timer_odo("end_odo")
+    except ValueError:
+        flash("Couldn't read that odometer reading.")
+        return redirect(url_for("dashboard"))
+    if end_odo is not None and t["start_odo"] is not None:
+        if end_odo < t["start_odo"]:
+            flash("The end odometer reading is lower than the start - check it. The block is still going.")
+            return redirect(url_for("dashboard"))
+        if end_odo - t["start_odo"] > 2000:
+            flash("That's over 2,000 miles from the start reading - check it. The block is still going.")
+            return redirect(url_for("dashboard"))
+    get_db().execute("UPDATE timers SET ended_at=?, end_odo=? WHERE user_id=?",
+                     (datetime.now().isoformat(timespec="seconds"), end_odo, uid()))
+    get_db().commit()
+    return redirect(url_for("blocks_page", timer=1) + "#add")
+
+
+@app.post("/timer/cancel")
+def timer_cancel():
+    get_db().execute("DELETE FROM timers WHERE user_id=?", (uid(),))
+    get_db().commit()
+    flash("Timer discarded.")
+    return redirect(url_for("dashboard"))
+
+
+def timer_prefill():
+    t = get_timer()
+    if not t or not t["ended_at"]:
+        return None
+    start, end = t["start"], t["end"]
+    miles = None
+    if t["start_odo"] is not None and t["end_odo"] is not None:
+        miles = round(t["end_odo"] - t["start_odo"], 1)
+    hours = hours_between(start.strftime("%H:%M"), end.strftime("%H:%M")) or 0.0
+    return {"work_date": start.date().isoformat(), "platform": t["platform"], "platform_name": t["platform_name"],
+            "start_time": start.strftime("%H:%M"), "end_time": end.strftime("%H:%M"),
+            "hours": round(hours, 2) if hours else "", "start_odo": t["start_odo"], "end_odo": t["end_odo"],
+            "miles": miles, "start_label": clock(start), "end_label": clock(end), "long": t["long"]}
 
 
 def last_end_odo():
@@ -1169,6 +1284,8 @@ def blocks_add():
         (work_date.isoformat(), platform, start, end, round(hours, 2), round(gross, 2), round(tips, 2),
          round(miles, 1), start_odo, end_odo, image, (f.get("notes") or "").strip(), uid()))
     sync_block_trip(cur.lastrowid)
+    if f.get("from_timer"):
+        db.execute("DELETE FROM timers WHERE user_id=? AND ended_at IS NOT NULL", (uid(),))
     db.commit()
     flash(f"Saved {PLATFORM_NAMES[platform]} block for {work_date.strftime('%b')} {work_date.day}"
           + (f" - {miles:g} mi added to your mileage log." if miles else "."))
@@ -1405,7 +1522,7 @@ def expense_delete(exp_id):
 
 
 def _delete_user_data(db, user_id):
-    for t in ("trips", "blocks", "phone_bills", "expenses", "user_settings", "reset_codes"):
+    for t in ("trips", "blocks", "phone_bills", "expenses", "user_settings", "reset_codes", "timers"):
         db.execute(f"DELETE FROM {t} WHERE user_id=?", (user_id,))
     db.execute("DELETE FROM users WHERE id=?", (user_id,))
     for name in os.listdir(UPLOAD_DIR):
@@ -1433,6 +1550,7 @@ def settings_page():
         form = request.form.get("form")
         anchor = None
         if form == "general":
+            anchor = "earnings"
             errors = []
             for key in ("mpg", "gas_price", "weekly_goal", "work_days"):
                 try:
@@ -1444,14 +1562,21 @@ def settings_page():
                     set_setting(key, f"{v:g}")
                 except ValueError:
                     errors.append(key.replace("_", " "))
+            db.commit()
+            flash("Settings saved." if not errors else f"Saved, except: {', '.join(errors)} (check those values).")
+        elif form == "dashboard":
+            anchor = "dashboard"
+            set_setting("block_timer", "1" if request.form.get("block_timer") else "0")
             dy = request.form.get("dashboard_year", "current")
             if dy == "current" or (dy.isdigit() and 2000 <= int(dy) <= 2100):
                 set_setting("dashboard_year", dy)
+                db.commit()
+                flash("Dashboard settings saved.")
             else:
-                errors.append("dashboard year")
-            db.commit()
-            flash("Settings saved." if not errors else f"Saved, except: {', '.join(errors)} (check those values).")
+                db.commit()
+                flash("Saved, except the dashboard year (pick one from the list).")
         elif form == "platforms":
+            anchor = "apps"
             chosen = [k for k in PLATFORMS if request.form.get(f"p_{k}")]
             if chosen:
                 set_setting("platforms", ",".join(chosen))
@@ -1606,6 +1731,7 @@ def settings_page():
         "settings.html", rates=rate_table(), categories=CATEGORIES, next_year=date.today().year + 1,
         s={k: get_setting(k) for k in ("mpg", "gas_price", "weekly_goal", "work_days")},
         dashboard_year=get_setting("dashboard_year"), years=years_available(), this_year=date.today().year,
+        block_timer=get_setting("block_timer") == "1",
         enabled=enabled_platforms(), platform_full=PLATFORM_FULL, ocr_ready=ocr.ocr_available(),
         can_email=smtp_ready(), **ctx)
 

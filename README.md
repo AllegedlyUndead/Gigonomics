@@ -45,7 +45,7 @@
 | Feature | |
 |---|---|
 | **Dashboard** | Yearly gross and net, net per hour for each gig app, miles and the mileage deduction, progress toward a weekly goal, and a stacked chart of the last 14 days. |
-| **Blocks** | Log each block by hand, or upload a screenshot of your earnings screen and it fills in the date, app, pay, tips and times with OCR. Optional odometer readings work out the miles. |
+| **Blocks** | Start a timer when you begin and End when you finish, log each block by hand, or upload a screenshot of your earnings screen and it fills in the date, app, pay, tips and times with OCR. Optional odometer readings work out the miles. |
 | **Deductions** | Mileage is filled in from your blocks automatically. Add supplies (with receipt photos), tolls, parking and your phone bill, all in one filterable table with totals. |
 | **Exports** | One Excel workbook with live formulas, or a CSV of every deduction or every block. |
 | **Multi-user** | Invite friends with a one-time link. Each person only ever sees their own data. |
@@ -78,7 +78,15 @@ On a phone, tap a bar for that day's breakdown:
 
 ### Logging a block
 
-Tap **+ Log a block**. Drop in a screenshot of your earnings or trip summary, or paste one on a computer.
+**Time it as you go** (turn on **Block timer** in Settings first; it's off by default): pick the app on the dashboard, enter your starting odometer if you like (tap the box to fill in
+your last reading), and tap **Start block**. The timer keeps running even if your phone locks or you close the app.
+When you're done, enter the ending odometer and tap **End block**: the Log block form opens with the date, app, times,
+hours and miles filled in, so you only add the pay (or upload the earnings screenshot) and save. If you leave before
+saving, the dashboard keeps a "Finish logging" reminder until you save or discard it.
+
+<p align="center"><img src="docs/images/phone-timer.png" width="240" alt="A block timer running on a phone"></p>
+
+**Or log it afterwards:** Tap **+ Log a block**. Drop in a screenshot of your earnings or trip summary, or paste one on a computer.
 The app reads it and fills in what it finds, marked in green. Check it, add anything missing, and save.
 
 <p>
@@ -136,13 +144,15 @@ Block miles are read-only here (change them on the Blocks page), so a block and 
   <img src="docs/images/phone-settings.png" width="240" align="top" alt="Settings on a phone">
 </p>
 
-Everything here is per person except the admin sections.
+Everything here is per person except the admin sections. Each section folds away: tap its heading to open or close it,
+and a closed section shows a one-line summary of its current setting. The app remembers which ones you keep open.
 
 - **Appearance:** Light, Dark, or Match device. It's saved to your account, so it follows you to every device.
 - **Gig apps:** tick the apps you drive for. Only those appear in the platform dropdown and get a net/hr tile. Blocks you've already logged keep their app even if you untick it.
-- **Gas & net pay:** your car's MPG and the gas price. Changing them recalculates every block.
-- **Goal:** weekly goal and work days per week. These drive the progress bar and the dashed daily-pace line. Set the goal to 0 to hide them.
+- **Earnings → Gas & net pay:** your car's MPG and the gas price. Changing them recalculates every block.
+- **Earnings → Weekly goal:** weekly goal and work days per week. These drive the progress bar and the dashed daily-pace line. Set the goal to 0 to hide them.
 - **Dashboard year:** "Current year" rolls over on January 1, or pin a year to look back at it.
+- **Block timer:** shows Start / End block buttons on the dashboard. Off by default to keep the dashboard simple.
 
 ![Your account](docs/images/account.png)
 
@@ -195,6 +205,7 @@ On iPhone the home-screen app keeps its own sign-in, separate from Safari.
 | Weekly goal | $400 | Progress bar and daily-pace line. 0 hides them |
 | Work days per week | 3 | Daily pace = weekly goal ÷ work days |
 | Dashboard year | Current year | Which Jan–Dec the dashboard totals cover |
+| Block timer | Off | Start / End block buttons on the dashboard |
 | Phone business % and provider | 50%, blank | Pre-filled from the last bill you entered |
 
 ### Server-wide (admins)

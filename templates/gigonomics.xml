@@ -1,12 +1,12 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>Gigonomics</Name>
-  <Repository>crypticowlz/gigonomics:latest</Repository>
-  <Registry>https://hub.docker.com/r/crypticowlz/gigonomics</Registry>
+  <Repository>DOCKERHUB_USER/gigonomics:latest</Repository>
+  <Registry>https://hub.docker.com/r/DOCKERHUB_USER/gigonomics</Registry>
   <Network>bridge</Network>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
-  <Icon>https://raw.githubusercontent.com/AllegedlyUndead/gigonomics/main/static/icon.png</Icon>
+  <Icon>https://raw.githubusercontent.com/GITHUB_USER/gigonomics/main/static/icon.png</Icon>
   <WebUI>http://[IP]:[PORT:8080]/</WebUI>
   <Overview>Self-hosted earnings and tax-deduction tracker for gig drivers (Amazon Flex, Walmart Spark, Veho, DoorDash, Uber Eats, Uber, Lyft, Instacart, Grubhub, Shipt, Roadie, Gopuff).
 
@@ -17,10 +17,10 @@ The Deductions page fills in mileage from your blocks at the IRS standard rate a
 Multiple users: invite friends with a one-time link, and each person only ever sees their own data. Works on a phone and can be added to the home screen.
 
 After installing, open the WebUI from your home network and create your admin account before putting it on a domain or tunnel. Not affiliated with any gig company, and not tax advice.</Overview>
-  <Support>https://github.com/AllegedlyUndead/gigonomics/issues</Support>
-  <Project>https://github.com/AllegedlyUndead/gigonomics</Project>
-  <TemplateURL>https://raw.githubusercontent.com/AllegedlyUndead/gigonomics/main/templates/gigonomics.xml</TemplateURL>
-  <ReadMe>https://raw.githubusercontent.com/AllegedlyUndead/gigonomics/main/README.md</ReadMe>
+  <Support>https://github.com/GITHUB_USER/gigonomics/issues</Support>
+  <Project>https://github.com/GITHUB_USER/gigonomics</Project>
+  <TemplateURL>https://raw.githubusercontent.com/GITHUB_USER/gigonomics/main/templates/gigonomics.xml</TemplateURL>
+  <ReadMe>https://raw.githubusercontent.com/GITHUB_USER/gigonomics/main/README.md</ReadMe>
   <Category>Productivity: Tools:Utilities</Category>
   <ExtraSearchTerms>gig driver delivery amazon flex walmart spark veho doordash uber lyft instacart mileage tax deduction expenses earnings irs</ExtraSearchTerms>
   <Changes>### 2026-12-15
@@ -28,11 +28,11 @@ After installing, open the WebUI from your home network and create your admin ac
   <Date>2026-12-15</Date>
   <MinVer>6.9</MinVer>
   <License>MIT</License>
-  <Screenshot>https://raw.githubusercontent.com/AllegedlyUndead/gigonomics/main/docs/images/dashboard.png</Screenshot>
-  <Screenshot>https://raw.githubusercontent.com/AllegedlyUndead/gigonomics/main/docs/images/log-block.png</Screenshot>
-  <Screenshot>https://raw.githubusercontent.com/AllegedlyUndead/gigonomics/main/docs/images/deductions.png</Screenshot>
-  <Screenshot>https://raw.githubusercontent.com/AllegedlyUndead/gigonomics/main/docs/images/all-entries.png</Screenshot>
-  <Screenshot>https://raw.githubusercontent.com/AllegedlyUndead/gigonomics/main/docs/images/mobile.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/GITHUB_USER/gigonomics/main/docs/images/dashboard.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/GITHUB_USER/gigonomics/main/docs/images/log-block.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/GITHUB_USER/gigonomics/main/docs/images/deductions.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/GITHUB_USER/gigonomics/main/docs/images/all-entries.png</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/GITHUB_USER/gigonomics/main/docs/images/mobile.png</Screenshot>
   <Config Name="WebUI port" Target="8080" Default="8095" Mode="tcp" Description="Port you open Gigonomics on. Change it if 8095 is already used by another container." Type="Port" Display="always" Required="true" Mask="false">8095</Config>
   <Config Name="Data" Target="/data" Default="/mnt/user/appdata/gigonomics" Mode="rw" Description="Database, screenshots and receipts for every user. Back this folder up." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/gigonomics</Config>
   <Config Name="Secret key" Target="SECRET_KEY" Default="" Description="Optional. Signs the sign-in cookie. Leave blank and a random key is created and saved in the data folder." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>

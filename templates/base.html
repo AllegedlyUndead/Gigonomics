@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>document.documentElement.classList.add("js")</script>
 <link rel="manifest" href="{{ url_for('static', filename='manifest.json', v=static_v) }}">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,7 +16,7 @@
 <link rel="apple-touch-icon" href="{{ url_for('static', filename='apple-touch-icon.png', v=static_v) }}">
 {% set dark_vars %}
     color-scheme:dark;
-    --bg:#151515; --card:#1f1f1f; --line:#333230; --ink:#f2f1ee; --ink2:#b9b6b0; --ink3:#8b8882;
+    --bg:#151515; --card:#1f1f1f; --line:#333230; --card-line:#333230; --ink:#f2f1ee; --ink2:#b9b6b0; --ink3:#8b8882;
     --field:#262625; --field-line:#46443f; --hover:#2a2a29; --btn-ink:#151515; --btn-hover:#d9d7d2;
     --chart-grid:#2f2e2c; --chart-axis:#55534e; --chart-pace:#b9b6b0; --chart-text:#a9a6a0; --chart-val:#dedbd5;
     --track:#333230; --flash-bg:#3a3214; --flash-line:#6e5d1c; --warn:#e0a548; --danger:#ff7b7b; --danger-bg:#3a1f1f;
@@ -27,7 +28,7 @@
 <style>
   :root, html[data-theme="light"] {
     color-scheme:light;
-    --bg:#f4f3f0; --card:#fdfdfc; --line:#e4e2dd; --ink:#111; --ink2:#555; --ink3:#8a8780;
+    --bg:#f4f3f0; --card:#fdfdfc; --line:#e4e2dd; --card-line:#d6d3cc; --ink:#111; --ink2:#555; --ink3:#8a8780;
     --field:#fff; --field-line:#cfccc5; --hover:#e9e7e2; --btn-ink:#fff; --btn-hover:#333;
     --chart-grid:#e6e4df; --chart-axis:#cfccc5; --chart-pace:#555; --chart-text:#777; --chart-val:#444;
     --track:#ebe9e4; --flash-bg:#fff8db; --flash-line:#ecd77d; --warn:#a15c00; --danger:#b33; --danger-bg:#fbe9e9;
@@ -57,7 +58,7 @@
   header .who a { color:var(--ink2); }
   main { padding:12px 20px 40px; max-width:1240px; margin:0 auto; }
   .flash { background:var(--flash-bg); border:1px solid var(--flash-line); padding:10px 14px; margin-bottom:14px; border-radius:12px; }
-  .card { background:var(--card); border:1.5px solid var(--line); border-radius:22px; padding:18px 20px; margin-bottom:18px; }
+  .card { background:var(--card); border:1.5px solid var(--card-line); border-radius:22px; padding:18px 20px; margin-bottom:18px; }
   label { font-size:12px; color:var(--ink2); display:block; margin-bottom:4px; }
   input, select, textarea { font:inherit; font-size:15px; padding:8px 10px; border:1px solid var(--field-line); border-radius:10px;
                             background:var(--field); color:var(--ink); }
@@ -80,7 +81,7 @@
   .section-title { font-size:15px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink2); font-weight:700; margin:0; }
 
   .stats { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:16px; margin-bottom:18px; }
-  .stat { background:var(--card); border:1.5px solid var(--line); border-radius:22px; padding:20px 22px; min-width:0; }
+  .stat { background:var(--card); border:1.5px solid var(--card-line); border-radius:22px; padding:20px 22px; min-width:0; }
   .stat .v { font-size:clamp(24px, 4.2vw, 36px); font-weight:700; letter-spacing:-.02em; margin:10px 0 8px;
              font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .stat .s { color:var(--ink2); font-size:clamp(13px, 2vw, 16px); }
@@ -114,11 +115,11 @@
   .or { align-self:center; color:var(--ink3); font-size:12px; padding-top:16px; }
   .toolbar { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; flex-wrap:wrap; gap:8px; }
   .summary { display:grid; grid-template-columns:repeat(auto-fill, minmax(180px,1fr)); gap:12px; margin-bottom:16px; }
-  .tile { background:var(--card); border:1.5px solid var(--line); padding:12px 14px; border-radius:16px; }
+  .tile { background:var(--card); border:1.5px solid var(--card-line); padding:12px 14px; border-radius:16px; }
   .tile .k { font-size:12px; color:var(--ink2); text-transform:uppercase; letter-spacing:.08em; }
   .tile .v { font-size:22px; font-weight:700; margin-top:4px; }
   .tile .s { font-size:12px; color:var(--ink3); }
-  .note { font-size:13px; color:var(--ink2); background:var(--card); border:1.5px solid var(--line); padding:10px 14px; border-radius:14px; margin-bottom:16px; }
+  .note { font-size:13px; color:var(--ink2); background:var(--card); border:1.5px solid var(--card-line); padding:10px 14px; border-radius:14px; margin-bottom:16px; }
   .chk { display:flex; align-items:center; gap:6px; font-size:13px; padding-bottom:9px; }
   .chk input { width:auto; }
 

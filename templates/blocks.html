@@ -17,10 +17,22 @@
   .fgrid .wide { grid-column:1 / -1; }
   .filled { background:var(--filled) !important; border-color:var(--filled-line) !important; }
   .preview { font-size:14px; color:var(--ink2); margin-top:12px; }
+  .from-timer { margin-bottom:16px; padding:12px 16px; border-color:var(--filled-line); background:var(--filled); font-size:14px; }
+  .timer-val { background:var(--filled) !important; border-color:var(--filled-line) !important; }
   @media (max-width:760px) { .grid2 { grid-template-columns:1fr; } }
 </style>
 
 <p style="margin:2px 0 14px"><a href="{{ url_for('dashboard') }}" class="muted" style="text-decoration:none">&larr; Dashboard</a></p>
+{% if prefill %}
+<div class="card from-timer">
+  <div><b>From your timer:</b> {{ prefill.platform_name }}, {{ prefill.start_label }} &ndash; {{ prefill.end_label }}{% if prefill.miles is not none %}, {{ '%g'|format(prefill.miles) }} mi{% endif %}.
+    Add the pay, or upload the earnings screenshot, then save.</div>
+  {% if prefill.long %}<div class="warn" style="font-size:13px;margin-top:4px">That timer ran a long time. Check the times before saving.</div>{% endif %}
+  <form method="post" action="{{ url_for('timer_cancel') }}" style="margin-top:6px" onsubmit="return confirm('Discard this timer? Nothing will be saved.')">
+    <button type="submit" class="linkbtn" style="background:none;border:0;padding:0;color:var(--ink2);text-decoration:underline;font-size:13px;cursor:pointer">Discard timer</button>
+  </form>
+</div>
+{% endif %}
 <div class="grid2" id="add">
   <div class="card">
     <div class="label" style="margin-bottom:10px">Upload a screenshot</div>
@@ -39,24 +51,25 @@
   <form class="card" method="post" action="{{ url_for('blocks_add') }}" id="blockForm" autocomplete="off">
     <div class="label" style="margin-bottom:10px">Block details <span class="muted" style="text-transform:none;letter-spacing:0">&mdash; check these, then save</span></div>
     <input type="hidden" name="image" id="f_image">
+    {% if prefill %}<input type="hidden" name="from_timer" value="1">{% endif %}
     <div class="fgrid">
-      <div><label>Date</label><input type="date" name="work_date" id="f_work_date" value="{{ today }}" required></div>
-      <div><label>Platform</label><select name="platform" id="f_platform">{% for p in platforms %}<option value="{{ p }}">{{ platform_names[p] }}</option>{% endfor %}</select></div>
-      <div><label>Start time</label><input type="time" name="start_time" id="f_start_time"></div>
-      <div><label>End time</label><input type="time" name="end_time" id="f_end_time"></div>
-      <div><label>Hours</label><input type="number" name="hours" id="f_hours" step="0.01" min="0" inputmode="decimal" placeholder="auto from times"></div>
+      <div><label>Date</label><input type="date" name="work_date" id="f_work_date" value="{{ prefill.work_date if prefill else today }}"{% if prefill %} class="timer-val" data-keep="1"{% endif %} required></div>
+      <div><label>Platform</label><select name="platform" id="f_platform"{% if prefill %} class="timer-val" data-keep="1"{% endif %}>{% for p in platforms %}<option value="{{ p }}" {{ 'selected' if prefill and prefill.platform == p }}>{{ platform_names[p] }}</option>{% endfor %}</select></div>
+      <div><label>Start time</label><input type="time" name="start_time" id="f_start_time"{% if prefill and prefill.start_time not in (none, '') %} value="{{ prefill.start_time }}" class="timer-val" data-keep="1"{% endif %}></div>
+      <div><label>End time</label><input type="time" name="end_time" id="f_end_time"{% if prefill and prefill.end_time not in (none, '') %} value="{{ prefill.end_time }}" class="timer-val" data-keep="1"{% endif %}></div>
+      <div><label>Hours</label><input type="number" name="hours" id="f_hours" step="0.01" min="0" inputmode="decimal" placeholder="auto from times"{% if prefill and prefill.hours not in (none, '') %} value="{{ prefill.hours }}" class="timer-val" data-keep="1"{% endif %}></div>
       <div><label>Gross pay ($)</label><input type="number" name="gross" id="f_gross" step="0.01" min="0" inputmode="decimal" placeholder="incl. tips"></div>
-      <div><label>Start odometer</label><input type="number" name="start_odo" id="f_start_odo" step="0.1" min="0" inputmode="decimal"
+      <div><label>Start odometer</label><input type="number" name="start_odo" id="f_start_odo" step="0.1" min="0" inputmode="decimal"{% if prefill and prefill.start_odo not in (none, '') %} value="{{ prefill.start_odo }}" class="timer-val" data-keep="1"{% endif %}
         placeholder="{{ '{:,.0f}'.format(last_odo) ~ ' last' if last_odo is not none else 'optional' }}"></div>
-      <div><label>End odometer</label><input type="number" name="end_odo" id="f_end_odo" step="0.1" min="0" inputmode="decimal" placeholder="optional"></div>
-      <div><label>Miles driven</label><input type="number" name="miles" id="f_miles" step="0.1" min="0" inputmode="decimal" placeholder="auto from odometer"></div>
+      <div><label>End odometer</label><input type="number" name="end_odo" id="f_end_odo" step="0.1" min="0" inputmode="decimal" placeholder="optional"{% if prefill and prefill.end_odo not in (none, '') %} value="{{ prefill.end_odo }}" class="timer-val" data-keep="1"{% endif %}></div>
+      <div><label>Miles driven</label><input type="number" name="miles" id="f_miles" step="0.1" min="0" inputmode="decimal" placeholder="auto from odometer"{% if prefill and prefill.miles not in (none, '') %} value="{{ prefill.miles }}" class="timer-val" data-keep="1"{% endif %}></div>
       <div><label>Tips ($, part of gross)</label><input type="number" name="tips" id="f_tips" step="0.01" min="0" inputmode="decimal"></div>
       <div class="wide"><label>Notes</label><input type="text" name="notes" id="f_notes" placeholder="optional"></div>
     </div>
     <div class="preview" id="preview"></div>
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
       <button type="submit">Save block</button>
-      <button type="button" class="secondary" id="clearBtn">Clear</button>
+      <button type="button" class="secondary" id="clearBtn">{{ 'Reset' if prefill else 'Clear' }}</button>
     </div>
     <p class="muted" style="font-size:12px;margin:10px 0 0">Miles count toward your mileage deduction automatically. Net = gross &minus; gas estimate
       ({{ '%g'|format(mpg) }} MPG at ${{ '%.2f'|format(gas_price) }}/gal &middot; <a href="{{ url_for('settings_page') }}">change</a>).</p>
@@ -160,7 +173,11 @@
     const h = hoursFromTimes(); if (h) { $('f_hours').value = h.toFixed(2); preview(); }
   }));
 
-  function fill(id, v) { if (v === undefined || v === null) return; const n = $(id); n.value = v; n.classList.add('filled'); }
+  function fill(id, v) {
+    if (v === undefined || v === null) return;
+    const n = $(id); if (n.dataset.keep && n.value !== '') return;
+    n.value = v; n.classList.add('filled');
+  }
 
   async function scan(file) {
     if (!file) return;
@@ -180,7 +197,7 @@
     const f = data.fields;
     fill('f_work_date', f.work_date); fill('f_platform', f.platform); fill('f_start_time', f.start_time);
     fill('f_end_time', f.end_time); fill('f_hours', f.hours); fill('f_gross', f.gross); fill('f_tips', f.tips); fill('f_miles', f.miles);
-    if (f.miles) milesTyped = true;
+    if (f.miles && !$('f_miles').dataset.keep) milesTyped = true;
     const found = f.found || [];
     $('found').innerHTML = Object.keys(LABELS).map(k => `<span class="${found.includes(k) ? '' : 'miss'}">${found.includes(k) ? '✓' : '?'} ${LABELS[k]}</span>`).join('');
     $('scanStatus').textContent = found.length ? 'Filled in what it could find (green boxes). Check them, add anything missing, then save.'
@@ -191,6 +208,7 @@
   }
 
   input.addEventListener('change', () => scan(input.files[0]));
+  {% if prefill %}preview(); if (location.hash === '#add') $('f_gross').focus({ preventScroll: true });{% endif %}
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
   drop.addEventListener('drop', e => { if (e.dataTransfer.files[0]) scan(e.dataTransfer.files[0]); });
@@ -198,7 +216,7 @@
     if (it) scan(it.getAsFile()); });
 
   $('clearBtn').addEventListener('click', () => {
-    $('blockForm').reset(); $('f_image').value = ''; $('f_work_date').value = '{{ today }}'; milesTyped = false;
+    $('blockForm').reset(); $('f_image').value = ''; milesTyped = false;
     document.querySelectorAll('.filled').forEach(n => n.classList.remove('filled'));
     $('thumb').style.display = 'none'; $('dropText').innerHTML = '<b>Tap to choose</b> or drag a gig app screenshot here';
     $('found').innerHTML = ''; $('scanStatus').textContent = ''; $('rawBox').style.display = 'none'; preview();
